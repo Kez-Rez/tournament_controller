@@ -950,6 +950,7 @@
 
       if (state.players.length === 0) {
         app.innerHTML = renderSetupScreen();
+        attachSetupListeners();
         return;
       }
 
@@ -1066,26 +1067,29 @@
             </div>
           </div>
         </div>
-
-        <script>
-          document.getElementById('tournamentType').addEventListener('change', (e) => {
-            const type = e.target.value;
-            const roundsContainer = document.getElementById('roundsContainer');
-            const topCutContainer = document.getElementById('topCutContainer');
-
-            if (type === 'roundrobin') {
-              roundsContainer.style.display = 'none';
-              topCutContainer.style.display = 'none';
-            } else if (type === 'doubleelim') {
-              roundsContainer.style.display = 'none';
-              topCutContainer.style.display = 'none';
-            } else {
-              roundsContainer.style.display = 'block';
-              topCutContainer.style.display = 'block';
-            }
-          });
-        </script>
       `;
+    }
+
+    function attachSetupListeners() {
+      const tournamentTypeSelect = document.getElementById('tournamentType');
+      if (tournamentTypeSelect) {
+        tournamentTypeSelect.addEventListener('change', (e) => {
+          const type = e.target.value;
+          const roundsContainer = document.getElementById('roundsContainer');
+          const topCutContainer = document.getElementById('topCutContainer');
+
+          if (type === 'roundrobin') {
+            roundsContainer.style.display = 'none';
+            topCutContainer.style.display = 'none';
+          } else if (type === 'doubleelim') {
+            roundsContainer.style.display = 'none';
+            topCutContainer.style.display = 'none';
+          } else {
+            roundsContainer.style.display = 'block';
+            topCutContainer.style.display = 'block';
+          }
+        });
+      }
     }
 
     function renderMainView() {
