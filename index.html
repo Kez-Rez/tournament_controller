@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Swiss Tournament Manager</title>
+  <meta name="description" content="Professional Swiss-style tournament management system with auto-save">
+
+  <!-- PWA Meta Tags -->
+  <meta name="theme-color" content="#1e40af">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Tournament Manager">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white !important; }
+    }
+    .pairing-card {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .fade-in {
+      animation: fadeIn 0.3s ease-in;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+  <div id="app"></div>
+
+  <script>
+    // Tournament State Management
+    const state = {
+      tournamentName: '',
+      totalRounds: 5,
+      currentRound: 0,
+      players: [],
+      pairings: [], // Array of round arrays
+      results: [], // Array of round results
+      topCutSize: 8,
+      topCutStarted: false,
+      topCutBracket: null,
+      history: [], // For undo/redo
+      historyIndex: -1,
+      timerEndTime: null,
+      roundDuration: 50 // minutes
+    };
+
+    // Player structure: { id, name, active, wins, losses, draws, gameWins, gameLosses, byes, opponents: [] }
+    // Result structure: { roundNum, matches: [{ player1Id, player2Id, player1Score, player2Score, player1GameWins, player2GameWins }] }
+
+    // Utility Functions
+    function generateId() {
+      return Date.now().toString(36) + Math.random().toString(36).substr(2);
+    }
+
+    function safeExecute(fn, errorMsg) {
+      try {
+        fn();
+      } catch (error) {
+        console.error(errorMsg, error);
+      }
+    }
+
+    // LocalStorage Management
+    function saveState() {
+      safeExecute(() => {
+        localStorage.setItem('tournamentState', JSON.stringify(state));
+      }, 'Failed to save state');
+    }
+
+    function loadState() {
+      const saved = localStorage.getItem('tournamentState');
+      if (!saved) return false;
+
+      safeExecute(() => {
+        const loaded = JSON.parse(saved);
+        Object.assign(state, loaded);
+      }, 'Failed to load state');
+
+      return state.players.length > 0;
+    }
+
+    function clearState() {
+      localStorage.removeItem('tournamentState');
+      Object.assign(state, {
+        tournamentName: '',
+        totalRounds: 5,
+        currentRound: 0,
+        players: [],
+        pairings: [],
+        results: [],
+        topCutSize: 8,
+        topCutStarted: false,
+        topCutBracket: null,
+        history: [],
+        historyIndex: -1,
+        timerEndTime: null,
+        roundDuration: 50
+      });
+    }
+
+    // History Management (Undo/Redo)
+    function saveHistory() {
+      // Remove any history after current index
+      state.history = state.history.slice(0, state.historyIndex + 1);
+
+      // Add current state to history
+      const snapshot = {
+        currentRound: state.currentRound,
+        players: JSON.parse(JSON.stringify(state.players)),
+        pairings: JSON.parse(JSON.stringify(state.pairings)),
+        results: JSON.parse(JSON.stringify(state.results)),
+        topCutStarted: state.topCutStarted,
+        topCutBracket: state.topCutBracket ? JSON.parse(JSON.stringify(state.topCutBracket)) : null
+      };
+
+      state.history.push(snapshot);
+      state.historyIndex++;
+
+      // Limit history to 50 entries
+      if (state.history.length > 50) {
+        state.history.shift();
+        state.historyIndex--;
+      }
+    }
+
+    function undo() {
+      if (state.historyIndex > 0) {
+        state.historyIndex--;
+        const snapshot = state.history[state.historyIndex];
+        Object.assign(state, {
+          currentRound: snapshot.currentRound,
+          players: JSON.parse(JSON.stringify(snapshot.players)),
+          pairings: JSON.parse(JSON.stringify(snapshot.pairings)),
+          results: JSON.parse(JSON.stringify(snapshot.results)),
+          topCutStarted: snapshot.topCutStarted,
+          topCutBracket: snapshot.topCutBracket ? JSON.parse(JSON.stringify(snapshot.topCutBracket)) : null
+        });
+        saveState();
+        render();
+      }
+    }
+
+    function redo() {
+      if (state.historyIndex < state.history.length - 1) {
+        state.historyIndex++;
+        const snapshot = state.history[state.historyIndex];
+        Object.assign(state, {
+          currentRound: snapshot.currentRound,
+          players: JSON.parse(JSON.stringify(snapshot.players)),
+          pairings: JSON.parse(JSON.stringify(snapshot.pairings)),
+          results: JSON.parse(JSON.stringify(snapshot.results)),
+          topCutStarted: snapshot.topCutStarted,
+          topCutBracket: snapshot.topCutBracket ? JSON.parse(JSON.stringify(snapshot.topCutBracket)) : null
+        });
+        saveState();
+        render();
+      }
+    }
+
+    // Player Management
+    function addPlayer(name) {
+      if (!name.trim()) return;
+
+      saveHistory();
+
+      const player = {
+        id: generateId(),
+        name: name.trim(),
+        active: true,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        gameWins: 0,
+        gameLosses: 0,
+        byes: 0,
+        opponents: []
+      };
+
+      state.players.push(player);
+      saveState();
+      render();
+    }
+
+    function removePlayer(playerId) {
+      if (state.currentRound > 0) {
+        if (!confirm('Removing a player after rounds have started may affect standings. Continue?')) {
+          return;
+        }
+      }
+
+      saveHistory();
+      state.players = state.players.filter(p => p.id !== playerId);
+      saveState();
+      render();
+    }
+
+    function dropPlayer(playerId) {
+      saveHistory();
+      const player = state.players.find(p => p.id === playerId);
+      if (player) {
+        player.active = false;
+        saveState();
+        render();
+      }
+    }
+
+    function reactivatePlayer(playerId) {
+      saveHistory();
+      const player = state.players.find(p => p.id === playerId);
+      if (player) {
+        player.active = true;
+        saveState();
+        render();
+      }
+    }
+
+    // Swiss Pairing Algorithm
+    function createSwissPairings() {
+      const activePlayers = state.players.filter(p => p.active);
+
+      if (activePlayers.length < 2) {
+        alert('Need at least 2 active players to create pairings');
+        return;
+      }
+
+      saveHistory();
+
+      // Sort by points, then tiebreakers
+      const sorted = [...activePlayers].sort((a, b) => {
+        const aPoints = a.wins * 3 + a.draws;
+        const bPoints = b.wins * 3 + b.draws;
+        if (aPoints !== bPoints) return bPoints - aPoints;
+
+        const aOMW = calculateOMW(a);
+        const bOMW = calculateOMW(b);
+        if (aOMW !== bOMW) return bOMW - aOMW;
+
+        const aGWP = calculateGWP(a);
+        const bGWP = calculateGWP(b);
+        if (aGWP !== bGWP) return bGWP - aGWP;
+
+        return calculateOGW(b) - calculateOGW(a);
+      });
+
+      const pairings = [];
+      const paired = new Set();
+
+      // Handle odd player count (bye)
+      if (sorted.length % 2 === 1) {
+        // Give bye to lowest ranked player who hasn't had one
+        for (let i = sorted.length - 1; i >= 0; i--) {
+          if (sorted[i].byes === 0) {
+            sorted[i].byes++;
+            sorted[i].wins++;
+            pairings.push({
+              id: generateId(),
+              player1: sorted[i],
+              player2: null,
+              isBye: true
+            });
+            paired.add(sorted[i].id);
+            break;
+          }
+        }
+      }
+
+      // Pair players
+      for (let i = 0; i < sorted.length; i++) {
+        if (paired.has(sorted[i].id)) continue;
+
+        // Find best opponent
+        for (let j = i + 1; j < sorted.length; j++) {
+          if (paired.has(sorted[j].id)) continue;
+
+          // Check if they've played before
+          if (!sorted[i].opponents.includes(sorted[j].id)) {
+            pairings.push({
+              id: generateId(),
+              player1: sorted[i],
+              player2: sorted[j],
+              isBye: false
+            });
+            paired.add(sorted[i].id);
+            paired.add(sorted[j].id);
+            break;
+          }
+        }
+
+        // If no new opponent found, pair with closest opponent they've faced
+        if (!paired.has(sorted[i].id)) {
+          for (let j = i + 1; j < sorted.length; j++) {
+            if (paired.has(sorted[j].id)) continue;
+
+            pairings.push({
+              id: generateId(),
+              player1: sorted[i],
+              player2: sorted[j],
+              isBye: false,
+              rematch: true
+            });
+            paired.add(sorted[i].id);
+            paired.add(sorted[j].id);
+            break;
+          }
+        }
+      }
+
+      state.currentRound++;
+      state.pairings[state.currentRound - 1] = pairings;
+
+      // Start round timer
+      state.timerEndTime = Date.now() + (state.roundDuration * 60 * 1000);
+
+      saveState();
+      render();
+    }
+
+    // Tiebreaker Calculations
+    function calculateOMW(player) {
+      if (player.opponents.length === 0) return 0;
+
+      let totalOMW = 0;
+      player.opponents.forEach(oppId => {
+        const opponent = state.players.find(p => p.id === oppId);
+        if (opponent) {
+          const oppMatches = opponent.wins + opponent.losses + opponent.draws;
+          if (oppMatches > 0) {
+            totalOMW += Math.max(0.33, opponent.wins / oppMatches);
+          }
+        }
+      });
+
+      return totalOMW / player.opponents.length;
+    }
+
+    function calculateGWP(player) {
+      const total = player.gameWins + player.gameLosses;
+      if (total === 0) return 0;
+      return player.gameWins / total;
+    }
+
+    function calculateOGW(player) {
+      if (player.opponents.length === 0) return 0;
+
+      let totalOGW = 0;
+      player.opponents.forEach(oppId => {
+        const opponent = state.players.find(p => p.id === oppId);
+        if (opponent) {
+          totalOGW += calculateGWP(opponent);
+        }
+      });
+
+      return totalOGW / player.opponents.length;
+    }
+
+    // Match Result Submission
+    function submitMatchResult(pairingId, player1GameWins, player2GameWins) {
+      if (player1GameWins < 0 || player2GameWins < 0) {
+        alert('Game wins cannot be negative');
+        return;
+      }
+
+      saveHistory();
+
+      const pairing = state.pairings[state.currentRound - 1].find(p => p.id === pairingId);
+      if (!pairing) return;
+
+      const player1 = state.players.find(p => p.id === pairing.player1.id);
+      const player2 = pairing.player2 ? state.players.find(p => p.id === pairing.player2.id) : null;
+
+      if (!player1) return;
+
+      // Update game wins/losses
+      player1.gameWins += player1GameWins;
+      player1.gameLosses += player2GameWins;
+
+      if (player2) {
+        player2.gameWins += player2GameWins;
+        player2.gameLosses += player1GameWins;
+
+        // Determine match winner
+        if (player1GameWins > player2GameWins) {
+          player1.wins++;
+          player2.losses++;
+        } else if (player2GameWins > player1GameWins) {
+          player2.wins++;
+          player1.losses++;
+        } else {
+          player1.draws++;
+          player2.draws++;
+        }
+
+        // Add to opponents list
+        if (!player1.opponents.includes(player2.id)) {
+          player1.opponents.push(player2.id);
+        }
+        if (!player2.opponents.includes(player1.id)) {
+          player2.opponents.push(player1.id);
+        }
+      }
+
+      // Mark pairing as complete
+      pairing.completed = true;
+      pairing.player1GameWins = player1GameWins;
+      pairing.player2GameWins = player2GameWins;
+
+      saveState();
+      render();
+    }
+
+    // Top Cut
+    function startTopCut() {
+      if (state.currentRound < state.totalRounds) {
+        if (!confirm(`Only ${state.currentRound} of ${state.totalRounds} rounds complete. Start top cut anyway?`)) {
+          return;
+        }
+      }
+
+      saveHistory();
+
+      const standings = getStandings();
+      const topPlayers = standings.slice(0, state.topCutSize);
+
+      if (topPlayers.length < 2) {
+        alert('Need at least 2 players for top cut');
+        return;
+      }
+
+      // Create single elimination bracket
+      state.topCutBracket = createBracket(topPlayers);
+      state.topCutStarted = true;
+
+      saveState();
+      render();
+    }
+
+    function createBracket(players) {
+      // Seed players into bracket
+      const bracket = {
+        rounds: [],
+        currentRound: 0
+      };
+
+      // First round pairings (1 vs 8, 4 vs 5, 2 vs 7, 3 vs 6 for top 8)
+      const seeds = [];
+      const numPlayers = players.length;
+
+      // Calculate proper seeding
+      for (let i = 0; i < numPlayers / 2; i++) {
+        seeds.push({
+          id: generateId(),
+          player1: players[i],
+          player2: players[numPlayers - 1 - i],
+          winner: null,
+          player1GameWins: 0,
+          player2GameWins: 0
+        });
+      }
+
+      bracket.rounds.push(seeds);
+      return bracket;
+    }
+
+    function submitTopCutResult(matchId, roundIndex, player1GameWins, player2GameWins) {
+      if (player1GameWins === player2GameWins) {
+        alert('Top cut matches cannot be draws. Please enter a winner.');
+        return;
+      }
+
+      saveHistory();
+
+      const match = state.topCutBracket.rounds[roundIndex].find(m => m.id === matchId);
+      if (!match) return;
+
+      match.player1GameWins = player1GameWins;
+      match.player2GameWins = player2GameWins;
+      match.winner = player1GameWins > player2GameWins ? match.player1 : match.player2;
+
+      // Check if round is complete
+      const roundComplete = state.topCutBracket.rounds[roundIndex].every(m => m.winner);
+
+      if (roundComplete && roundIndex === state.topCutBracket.rounds.length - 1) {
+        // Create next round if not finals
+        const winners = state.topCutBracket.rounds[roundIndex].map(m => m.winner);
+        if (winners.length > 1) {
+          const nextRound = [];
+          for (let i = 0; i < winners.length; i += 2) {
+            nextRound.push({
+              id: generateId(),
+              player1: winners[i],
+              player2: winners[i + 1],
+              winner: null,
+              player1GameWins: 0,
+              player2GameWins: 0
+            });
+          }
+          state.topCutBracket.rounds.push(nextRound);
+        }
+      }
+
+      saveState();
+      render();
+    }
+
+    // Standings
+    function getStandings() {
+      return [...state.players].sort((a, b) => {
+        // Sort by points
+        const aPoints = a.wins * 3 + a.draws;
+        const bPoints = b.wins * 3 + b.draws;
+        if (aPoints !== bPoints) return bPoints - aPoints;
+
+        // Tiebreakers
+        const aOMW = calculateOMW(a);
+        const bOMW = calculateOMW(b);
+        if (Math.abs(aOMW - bOMW) > 0.001) return bOMW - aOMW;
+
+        const aGWP = calculateGWP(a);
+        const bGWP = calculateGWP(b);
+        if (Math.abs(aGWP - bGWP) > 0.001) return bGWP - aGWP;
+
+        const aOGW = calculateOGW(a);
+        const bOGW = calculateOGW(b);
+        return bOGW - aOGW;
+      });
+    }
+
+    // Export Functions
+    function exportToCSV() {
+      const standings = getStandings();
+      let csv = 'Rank,Name,Points,W-L-D,Game W-L,OMW%,GW%,OGW%\n';
+
+      standings.forEach((player, index) => {
+        const points = player.wins * 3 + player.draws;
+        const omw = (calculateOMW(player) * 100).toFixed(2);
+        const gwp = (calculateGWP(player) * 100).toFixed(2);
+        const ogw = (calculateOGW(player) * 100).toFixed(2);
+
+        csv += `${index + 1},"${player.name}",${points},${player.wins}-${player.losses}-${player.draws},${player.gameWins}-${player.gameLosses},${omw},${gwp},${ogw}\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${state.tournamentName || 'tournament'}_standings.csv`;
+      a.click();
+    }
+
+    function printStandings() {
+      window.print();
+    }
+
+    // Timer
+    function updateTimer() {
+      if (!state.timerEndTime) return '';
+
+      const now = Date.now();
+      const remaining = Math.max(0, state.timerEndTime - now);
+
+      if (remaining === 0) return 'Time Expired!';
+
+      const minutes = Math.floor(remaining / 60000);
+      const seconds = Math.floor((remaining % 60000) / 1000);
+
+      return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+    }
+
+    // UI Rendering
+    function render() {
+      const app = document.getElementById('app');
+
+      // Setup/Start Screen
+      if (state.players.length === 0) {
+        app.innerHTML = renderSetupScreen();
+        attachSetupListeners();
+        return;
+      }
+
+      // Main Tournament View
+      if (!state.topCutStarted) {
+        app.innerHTML = renderMainView();
+        attachMainListeners();
+      } else {
+        app.innerHTML = renderTopCutView();
+        attachTopCutListeners();
+      }
+    }
+
+    function renderSetupScreen() {
+      const hasSaved = localStorage.getItem('tournamentState');
+
+      return `
+        <div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-600 via-blue-700 to-blue-900 text-white px-4">
+          <div class="max-w-2xl w-full bg-white/10 backdrop-blur-lg rounded-2xl p-8 shadow-2xl">
+            <h1 class="text-5xl font-bold mb-4 text-center">Swiss Tournament Manager</h1>
+            <p class="text-center text-blue-100 mb-8">Professional tournament organization made easy</p>
+
+            ${hasSaved ? `
+              <button onclick="continueExisting()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-6 rounded-lg mb-4 transition">
+                Continue Existing Tournament
+              </button>
+            ` : ''}
+
+            <div class="bg-white/5 rounded-xl p-6 mb-4">
+              <h2 class="text-2xl font-semibold mb-4">New Tournament Setup</h2>
+
+              <div class="mb-4">
+                <label class="block text-sm font-medium mb-2">Tournament Name</label>
+                <input type="text" id="tournamentName" placeholder="e.g., Weekly Tournament"
+                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400">
+              </div>
+
+              <div class="mb-4">
+                <label class="block text-sm font-medium mb-2">Number of Swiss Rounds</label>
+                <input type="number" id="totalRounds" value="5" min="1" max="15"
+                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400">
+              </div>
+
+              <div class="mb-4">
+                <label class="block text-sm font-medium mb-2">Top Cut Size (0 for none)</label>
+                <select id="topCutSize" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400">
+                  <option value="0">No Top Cut</option>
+                  <option value="2">Top 2</option>
+                  <option value="4">Top 4</option>
+                  <option value="8" selected>Top 8</option>
+                  <option value="16">Top 16</option>
+                </select>
+              </div>
+
+              <div class="mb-6">
+                <label class="block text-sm font-medium mb-2">Round Duration (minutes)</label>
+                <input type="number" id="roundDuration" value="50" min="10" max="180" step="5"
+                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400">
+              </div>
+
+              <button onclick="startNewTournament()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-6 rounded-lg transition">
+                Start New Tournament
+              </button>
+            </div>
+
+            ${hasSaved ? `
+              <button onclick="clearAndStart()" class="w-full bg-red-500/50 hover:bg-red-500 text-white font-medium py-2 px-4 rounded-lg transition text-sm">
+                Clear Saved Data & Start Fresh
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMainView() {
+      const standings = getStandings();
+      const activePlayers = state.players.filter(p => p.active);
+      const droppedPlayers = state.players.filter(p => !p.active);
+      const currentPairings = state.currentRound > 0 ? state.pairings[state.currentRound - 1] : [];
+      const allPairingsComplete = currentPairings.length > 0 && currentPairings.every(p => p.completed || p.isBye);
+      const timer = updateTimer();
+
+      return `
+        <div class="container mx-auto px-4 py-6 max-w-7xl">
+          <!-- Header -->
+          <div class="bg-white rounded-lg shadow-md p-6 mb-6 no-print">
+            <div class="flex items-center justify-between mb-4">
+              <div>
+                <h1 class="text-3xl font-bold text-gray-800">${state.tournamentName || 'Tournament'}</h1>
+                <p class="text-gray-600">Round ${state.currentRound} of ${state.totalRounds}</p>
+              </div>
+              <div class="text-right">
+                <div class="text-4xl font-bold text-blue-600 mb-2">${timer}</div>
+                <div class="text-sm text-gray-600">${activePlayers.length} Active Players</div>
+              </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex flex-wrap gap-2">
+              <button onclick="showTab('pairings')" id="tab-pairings" class="tab-btn bg-blue-500 text-white px-4 py-2 rounded-lg font-medium hover:bg-blue-600 transition">
+                Pairings
+              </button>
+              <button onclick="showTab('standings')" id="tab-standings" class="tab-btn bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-medium hover:bg-gray-300 transition">
+                Standings
+              </button>
+              <button onclick="showTab('players')" id="tab-players" class="tab-btn bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-medium hover:bg-gray-300 transition">
+                Players
+              </button>
+              <button onclick="undo()" ${state.historyIndex <= 0 ? 'disabled' : ''} class="px-4 py-2 rounded-lg font-medium bg-gray-200 text-gray-700 hover:bg-gray-300 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                ↶ Undo
+              </button>
+              <button onclick="redo()" ${state.historyIndex >= state.history.length - 1 ? 'disabled' : ''} class="px-4 py-2 rounded-lg font-medium bg-gray-200 text-gray-700 hover:bg-gray-300 transition disabled:opacity-50 disabled:cursor-not-allowed">
+                ↷ Redo
+              </button>
+              <button onclick="exportToCSV()" class="px-4 py-2 rounded-lg font-medium bg-green-500 text-white hover:bg-green-600 transition">
+                Export CSV
+              </button>
+              <button onclick="printStandings()" class="px-4 py-2 rounded-lg font-medium bg-purple-500 text-white hover:bg-purple-600 transition">
+                Print
+              </button>
+              <button onclick="resetTournament()" class="px-4 py-2 rounded-lg font-medium bg-red-500 text-white hover:bg-red-600 transition">
+                Reset
+              </button>
+            </div>
+          </div>
+
+          <!-- Content Tabs -->
+          <div id="tab-content">
+            ${renderPairingsTab(currentPairings, allPairingsComplete)}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPairingsTab(pairings, allComplete) {
+      const canStartNextRound = state.currentRound < state.totalRounds && (state.currentRound === 0 || allComplete);
+      const canStartTopCut = state.topCutSize > 0 && state.currentRound >= state.totalRounds && allComplete;
+
+      return `
+        <div id="pairings-content" class="fade-in">
+          ${state.currentRound === 0 ? `
+            <div class="bg-white rounded-lg shadow-md p-8 text-center">
+              <h2 class="text-2xl font-bold text-gray-800 mb-4">Ready to Start Round 1?</h2>
+              <p class="text-gray-600 mb-6">Pairings will be created based on random seeding for the first round.</p>
+              <button onclick="createSwissPairings()" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-lg transition text-lg">
+                Create Round 1 Pairings
+              </button>
+            </div>
+          ` : `
+            <div class="mb-6 no-print">
+              ${canStartNextRound ? `
+                <button onclick="createSwissPairings()" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-6 rounded-lg transition">
+                  Start Round ${state.currentRound + 1}
+                </button>
+              ` : ''}
+              ${canStartTopCut ? `
+                <button onclick="startTopCut()" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-6 rounded-lg transition ml-2">
+                  Start Top ${state.topCutSize}
+                </button>
+              ` : ''}
+              ${!canStartNextRound && state.currentRound > 0 && !allComplete ? `
+                <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-yellow-800">
+                  ⚠️ Complete all match results before starting the next round
+                </div>
+              ` : ''}
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${pairings.map((pairing, index) => `
+                <div class="bg-white rounded-lg shadow-md p-4 pairing-card ${pairing.completed ? 'opacity-75' : ''}">
+                  <div class="flex items-center justify-between mb-3">
+                    <span class="text-sm font-medium text-gray-500">Table ${index + 1}</span>
+                    ${pairing.rematch ? '<span class="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded">Rematch</span>' : ''}
+                    ${pairing.completed ? '<span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Complete</span>' : ''}
+                  </div>
+
+                  ${pairing.isBye ? `
+                    <div class="text-center py-4">
+                      <p class="font-semibold text-lg">${pairing.player1.name}</p>
+                      <p class="text-gray-500 text-sm mt-2">Bye (Automatic Win)</p>
+                    </div>
+                  ` : `
+                    <div class="space-y-3">
+                      <div class="flex items-center justify-between">
+                        <span class="font-semibold">${pairing.player1.name}</span>
+                        ${pairing.completed ? `<span class="text-lg font-bold">${pairing.player1GameWins}</span>` : `
+                          <input type="number" min="0" max="99" placeholder="0"
+                            id="p1-${pairing.id}"
+                            class="w-16 px-2 py-1 border rounded text-center"
+                            ${pairing.completed ? 'disabled' : ''}>
+                        `}
+                      </div>
+
+                      <div class="flex items-center justify-between">
+                        <span class="font-semibold">${pairing.player2.name}</span>
+                        ${pairing.completed ? `<span class="text-lg font-bold">${pairing.player2GameWins}</span>` : `
+                          <input type="number" min="0" max="99" placeholder="0"
+                            id="p2-${pairing.id}"
+                            class="w-16 px-2 py-1 border rounded text-center"
+                            ${pairing.completed ? 'disabled' : ''}>
+                        `}
+                      </div>
+
+                      ${!pairing.completed ? `
+                        <button onclick="submitResult('${pairing.id}')"
+                          class="w-full bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded transition">
+                          Submit Result
+                        </button>
+                      ` : ''}
+                    </div>
+                  `}
+                </div>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderStandingsTab() {
+      const standings = getStandings();
+
+      return `
+        <div id="standings-content" class="fade-in">
+          <div class="bg-white rounded-lg shadow-md overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full">
+                <thead class="bg-gray-50 border-b">
+                  <tr>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Rank</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Player</th>
+                    <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Points</th>
+                    <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">W-L-D</th>
+                    <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Game W-L</th>
+                    <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">OMW%</th>
+                    <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">GW%</th>
+                    <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">OGW%</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200">
+                  ${standings.map((player, index) => {
+                    const points = player.wins * 3 + player.draws;
+                    const omw = (calculateOMW(player) * 100).toFixed(1);
+                    const gwp = (calculateGWP(player) * 100).toFixed(1);
+                    const ogw = (calculateOGW(player) * 100).toFixed(1);
+                    const isTopCut = index < state.topCutSize;
+
+                    return `
+                      <tr class="${isTopCut && state.topCutSize > 0 ? 'bg-green-50' : ''} ${!player.active ? 'opacity-50' : ''}">
+                        <td class="px-4 py-3 text-sm font-medium text-gray-900">${index + 1}</td>
+                        <td class="px-4 py-3 text-sm text-gray-900">
+                          ${player.name}
+                          ${!player.active ? '<span class="text-xs text-red-600 ml-2">(Dropped)</span>' : ''}
+                          ${isTopCut && state.topCutSize > 0 ? '<span class="text-xs text-green-600 ml-2">★ Top Cut</span>' : ''}
+                        </td>
+                        <td class="px-4 py-3 text-sm text-center font-bold">${points}</td>
+                        <td class="px-4 py-3 text-sm text-center">${player.wins}-${player.losses}-${player.draws}</td>
+                        <td class="px-4 py-3 text-sm text-center">${player.gameWins}-${player.gameLosses}</td>
+                        <td class="px-4 py-3 text-sm text-center">${omw}%</td>
+                        <td class="px-4 py-3 text-sm text-center">${gwp}%</td>
+                        <td class="px-4 py-3 text-sm text-center">${ogw}%</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPlayersTab() {
+      const activePlayers = state.players.filter(p => p.active);
+      const droppedPlayers = state.players.filter(p => !p.active);
+
+      return `
+        <div id="players-content" class="fade-in">
+          <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">Add New Player</h2>
+            <div class="flex gap-2">
+              <input type="text" id="newPlayerName" placeholder="Player name"
+                class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400"
+                onkeypress="if(event.key==='Enter') addPlayerFromInput()">
+              <button onclick="addPlayerFromInput()" class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-6 rounded-lg transition">
+                Add Player
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-lg shadow-md p-6">
+            <h2 class="text-xl font-bold text-gray-800 mb-4">Active Players (${activePlayers.length})</h2>
+            <div class="space-y-2">
+              ${activePlayers.length === 0 ? '<p class="text-gray-500">No active players</p>' : ''}
+              ${activePlayers.map(player => `
+                <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                  <span class="font-medium">${player.name}</span>
+                  <div class="flex gap-2">
+                    ${state.currentRound > 0 ? `
+                      <button onclick="dropPlayer('${player.id}')" class="text-sm bg-yellow-500 hover:bg-yellow-600 text-white px-3 py-1 rounded transition">
+                        Drop
+                      </button>
+                    ` : `
+                      <button onclick="removePlayer('${player.id}')" class="text-sm bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded transition">
+                        Remove
+                      </button>
+                    `}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          ${droppedPlayers.length > 0 ? `
+            <div class="bg-white rounded-lg shadow-md p-6 mt-6">
+              <h2 class="text-xl font-bold text-gray-800 mb-4">Dropped Players (${droppedPlayers.length})</h2>
+              <div class="space-y-2">
+                ${droppedPlayers.map(player => `
+                  <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg opacity-75">
+                    <span class="font-medium">${player.name}</span>
+                    <button onclick="reactivatePlayer('${player.id}')" class="text-sm bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded transition">
+                      Reactivate
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function renderTopCutView() {
+      if (!state.topCutBracket) return '';
+
+      const roundNames = ['Finals', 'Semi-Finals', 'Quarter-Finals', 'Round of 16'];
+      const totalRounds = state.topCutBracket.rounds.length;
+
+      return `
+        <div class="container mx-auto px-4 py-6 max-w-7xl">
+          <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+            <h1 class="text-3xl font-bold text-gray-800 mb-2">Top ${state.topCutSize} - Single Elimination</h1>
+            <p class="text-gray-600">${state.tournamentName || 'Tournament'}</p>
+
+            <div class="flex gap-2 mt-4">
+              <button onclick="backToSwiss()" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg font-medium transition">
+                ← Back to Swiss
+              </button>
+              <button onclick="exportToCSV()" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg font-medium transition">
+                Export Results
+              </button>
+              <button onclick="resetTournament()" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg font-medium transition">
+                Reset Tournament
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-8">
+            ${state.topCutBracket.rounds.map((round, roundIndex) => {
+              const reversedIndex = totalRounds - roundIndex - 1;
+              const roundName = roundNames[reversedIndex] || `Round ${roundIndex + 1}`;
+
+              return `
+                <div class="bg-white rounded-lg shadow-md p-6">
+                  <h2 class="text-2xl font-bold text-gray-800 mb-4">${roundName}</h2>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    ${round.map((match, matchIndex) => `
+                      <div class="border-2 ${match.winner ? 'border-green-500' : 'border-gray-200'} rounded-lg p-4">
+                        <div class="flex items-center justify-between mb-2">
+                          <span class="text-sm font-medium text-gray-500">Match ${matchIndex + 1}</span>
+                          ${match.winner ? '<span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Complete</span>' : ''}
+                        </div>
+
+                        <div class="space-y-3">
+                          <div class="flex items-center justify-between ${match.winner && match.winner.id === match.player1.id ? 'bg-green-50 px-2 py-1 rounded' : ''}">
+                            <span class="font-semibold">${match.player1.name}</span>
+                            ${match.winner ? `<span class="text-lg font-bold">${match.player1GameWins}</span>` : `
+                              <input type="number" min="0" max="99" placeholder="0"
+                                id="tc-p1-${match.id}"
+                                class="w-16 px-2 py-1 border rounded text-center">
+                            `}
+                          </div>
+
+                          <div class="flex items-center justify-between ${match.winner && match.winner.id === match.player2.id ? 'bg-green-50 px-2 py-1 rounded' : ''}">
+                            <span class="font-semibold">${match.player2.name}</span>
+                            ${match.winner ? `<span class="text-lg font-bold">${match.player2GameWins}</span>` : `
+                              <input type="number" min="0" max="99" placeholder="0"
+                                id="tc-p2-${match.id}"
+                                class="w-16 px-2 py-1 border rounded text-center">
+                            `}
+                          </div>
+
+                          ${!match.winner ? `
+                            <button onclick="submitTopCutResultHandler('${match.id}', ${roundIndex})"
+                              class="w-full bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded transition">
+                              Submit Result
+                            </button>
+                          ` : ''}
+                        </div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          ${state.topCutBracket.rounds[state.topCutBracket.rounds.length - 1].every(m => m.winner) &&
+            state.topCutBracket.rounds[state.topCutBracket.rounds.length - 1].length === 1 ? `
+            <div class="bg-gradient-to-r from-yellow-400 to-yellow-600 rounded-lg shadow-lg p-8 text-center mt-8">
+              <h2 class="text-4xl font-bold text-white mb-4">🏆 Tournament Champion! 🏆</h2>
+              <p class="text-2xl text-white font-semibold">
+                ${state.topCutBracket.rounds[state.topCutBracket.rounds.length - 1][0].winner.name}
+              </p>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // Event Listeners
+    function attachSetupListeners() {
+      // Listeners are attached via onclick handlers in the HTML
+    }
+
+    function attachMainListeners() {
+      // Show default tab
+      showTab('pairings');
+
+      // Start timer update loop
+      if (state.timerEndTime) {
+        setInterval(() => {
+          const timerEl = document.querySelector('.text-4xl.font-bold.text-blue-600');
+          if (timerEl) {
+            timerEl.textContent = updateTimer();
+          }
+        }, 1000);
+      }
+    }
+
+    function attachTopCutListeners() {
+      // Listeners attached via onclick handlers
+    }
+
+    // UI Helper Functions
+    function showTab(tabName) {
+      // Update tab buttons
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.remove('bg-blue-500', 'text-white');
+        btn.classList.add('bg-gray-200', 'text-gray-700');
+      });
+
+      const activeBtn = document.getElementById(`tab-${tabName}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('bg-gray-200', 'text-gray-700');
+        activeBtn.classList.add('bg-blue-500', 'text-white');
+      }
+
+      // Update content
+      const content = document.getElementById('tab-content');
+      if (tabName === 'pairings') {
+        const currentPairings = state.currentRound > 0 ? state.pairings[state.currentRound - 1] : [];
+        const allComplete = currentPairings.length > 0 && currentPairings.every(p => p.completed || p.isBye);
+        content.innerHTML = renderPairingsTab(currentPairings, allComplete);
+      } else if (tabName === 'standings') {
+        content.innerHTML = renderStandingsTab();
+      } else if (tabName === 'players') {
+        content.innerHTML = renderPlayersTab();
+      }
+    }
+
+    // Global Functions (called from HTML)
+    window.continueExisting = function() {
+      loadState();
+      render();
+    };
+
+    window.startNewTournament = function() {
+      const name = document.getElementById('tournamentName').value;
+      const rounds = parseInt(document.getElementById('totalRounds').value);
+      const topCut = parseInt(document.getElementById('topCutSize').value);
+      const duration = parseInt(document.getElementById('roundDuration').value);
+
+      state.tournamentName = name;
+      state.totalRounds = rounds;
+      state.topCutSize = topCut;
+      state.roundDuration = duration;
+
+      saveHistory();
+      saveState();
+
+      // Start with player registration
+      render();
+      showTab('players');
+    };
+
+    window.clearAndStart = function() {
+      if (confirm('This will delete all saved tournament data. Continue?')) {
+        clearState();
+        render();
+      }
+    };
+
+    window.resetTournament = function() {
+      if (confirm('Reset the entire tournament? This cannot be undone.')) {
+        clearState();
+        render();
+      }
+    };
+
+    window.addPlayerFromInput = function() {
+      const input = document.getElementById('newPlayerName');
+      if (input.value.trim()) {
+        addPlayer(input.value);
+        input.value = '';
+      }
+    };
+
+    window.submitResult = function(pairingId) {
+      const p1Input = document.getElementById(`p1-${pairingId}`);
+      const p2Input = document.getElementById(`p2-${pairingId}`);
+
+      const p1Score = parseInt(p1Input.value) || 0;
+      const p2Score = parseInt(p2Input.value) || 0;
+
+      if (p1Score === 0 && p2Score === 0) {
+        alert('Please enter at least one game win');
+        return;
+      }
+
+      submitMatchResult(pairingId, p1Score, p2Score);
+    };
+
+    window.submitTopCutResultHandler = function(matchId, roundIndex) {
+      const p1Input = document.getElementById(`tc-p1-${matchId}`);
+      const p2Input = document.getElementById(`tc-p2-${matchId}`);
+
+      const p1Score = parseInt(p1Input.value) || 0;
+      const p2Score = parseInt(p2Input.value) || 0;
+
+      if (p1Score === 0 && p2Score === 0) {
+        alert('Please enter at least one game win');
+        return;
+      }
+
+      if (p1Score === p2Score) {
+        alert('Top cut matches cannot end in a draw');
+        return;
+      }
+
+      submitTopCutResult(matchId, roundIndex, p1Score, p2Score);
+    };
+
+    window.backToSwiss = function() {
+      if (confirm('Return to Swiss rounds view?')) {
+        state.topCutStarted = false;
+        saveState();
+        render();
+      }
+    };
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', () => {
+      const hasSaved = loadState();
+      render();
+
+      // Register service worker for PWA
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./service-worker.js')
+          .then(reg => console.log('Service Worker registered', reg))
+          .catch(err => console.log('Service Worker registration failed', err));
+      }
+    });
+
+    // Auto-save every 30 seconds
+    setInterval(() => {
+      if (state.players.length > 0) {
+        saveState();
+      }
+    }, 30000);
+
+    // Save before unload
+    window.addEventListener('beforeunload', () => {
+      if (state.players.length > 0) {
+        saveState();
+      }
+    });
+  </script>
+</body>
+</html>
