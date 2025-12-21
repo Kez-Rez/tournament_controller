@@ -7,7 +7,7 @@
   <meta name="description" content="Professional tournament management system with multiple formats">
 
   <!-- PWA Meta Tags -->
-  <meta name="theme-color" content="#1e40af">
+  <meta name="theme-color" content="#ec4899">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Tournament Manager">
@@ -18,18 +18,54 @@
 
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
+    /* Girly Color Palette */
+    :root {
+      --pink-400: #f472b6;
+      --pink-500: #ec4899;
+      --pink-600: #db2777;
+      --purple-400: #c084fc;
+      --purple-500: #a855f7;
+      --purple-600: #9333ea;
+      --blue-400: #60a5fa;
+      --blue-500: #3b82f6;
+      --lavender: #e9d5ff;
+      --mint: #a7f3d0;
+      --peach: #fde68a;
+      --rose: #fda4af;
+      --sky: #bae6fd;
+      --lilac: #ddd6fe;
+    }
+
+    body {
+      background: linear-gradient(135deg, #fce7f3 0%, #e9d5ff 50%, #dbeafe 100%);
+      min-height: 100vh;
+    }
+
+    /* Fix dropdown text visibility */
+    select, input {
+      color: #1f2937 !important;
+    }
+
+    select option {
+      background: white;
+      color: #1f2937;
+    }
+
     @media print {
       .no-print { display: none !important; }
       body { background: white !important; }
       .match-slip { page-break-after: always; }
     }
+
     .pairing-card {
       break-inside: avoid;
       page-break-inside: avoid;
     }
+
     .fade-in {
       animation: fadeIn 0.3s ease-in;
     }
+
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(-10px); }
       to { opacity: 1; transform: translateY(0); }
@@ -44,19 +80,57 @@
 
     /* Accessibility */
     .focus-visible:focus {
-      outline: 2px solid #3b82f6;
+      outline: 2px solid var(--purple-500);
       outline-offset: 2px;
     }
 
     /* Keyboard navigation indicator */
     *:focus-visible {
-      outline: 2px solid #3b82f6;
+      outline: 2px solid var(--purple-500);
       outline-offset: 2px;
       border-radius: 4px;
     }
+
+    /* Girly button styles */
+    .btn-primary {
+      background: linear-gradient(135deg, var(--pink-500), var(--purple-500));
+      box-shadow: 0 4px 6px rgba(236, 72, 153, 0.3);
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, var(--pink-600), var(--purple-600));
+      box-shadow: 0 6px 8px rgba(236, 72, 153, 0.4);
+    }
+
+    .btn-success {
+      background: linear-gradient(135deg, #34d399, #10b981);
+    }
+
+    .btn-warning {
+      background: linear-gradient(135deg, #fbbf24, #f59e0b);
+    }
+
+    .btn-danger {
+      background: linear-gradient(135deg, #f472b6, #ec4899);
+    }
+
+    /* Pretty cards */
+    .card {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(236, 72, 153, 0.2);
+    }
+
+    /* Gradient text */
+    .gradient-text {
+      background: linear-gradient(135deg, var(--pink-500), var(--purple-500));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
   </style>
 </head>
-<body class="bg-gray-50 min-h-screen">
+<body>
   <div id="app"></div>
 
   <!-- Match Slip Print Template -->
@@ -970,13 +1044,13 @@
       const hasSaved = localStorage.getItem('tournamentState');
 
       return `
-        <div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-600 via-blue-700 to-blue-900 text-white px-4">
+        <div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-400 via-purple-500 to-purple-700 text-white px-4">
           <div class="max-w-2xl w-full bg-white/10 backdrop-blur-lg rounded-2xl p-8 shadow-2xl">
             <h1 class="text-5xl font-bold mb-4 text-center">Tournament Manager</h1>
-            <p class="text-center text-blue-100 mb-8">Professional multi-format tournament organization</p>
+            <p class="text-center text-purple-100 mb-8">✨ Professional multi-format tournament organization ✨</p>
 
             ${hasSaved ? `
-              <button onclick="continueExisting()" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-6 rounded-lg mb-4 transition focus-visible">
+              <button onclick="continueExisting()" class="w-full bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-500 hover:to-teal-500 text-white font-bold py-4 px-6 rounded-lg mb-4 transition focus-visible">
                 Continue Existing Tournament
               </button>
             ` : ''}
@@ -987,13 +1061,13 @@
               <div class="mb-4">
                 <label class="block text-sm font-medium mb-2">Tournament Name</label>
                 <input type="text" id="tournamentName" placeholder="e.g., Weekly Tournament"
-                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-purple-400"
                   aria-label="Tournament name">
               </div>
 
               <div class="mb-4">
                 <label class="block text-sm font-medium mb-2">Tournament Type</label>
-                <select id="tournamentType" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="Tournament type">
+                <select id="tournamentType" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400" aria-label="Tournament type">
                   <option value="swiss" selected>Swiss (Paired by standings)</option>
                   <option value="roundrobin">Round Robin (Everyone plays everyone)</option>
                   <option value="doubleelim">Double Elimination (Bracket)</option>
@@ -1003,13 +1077,13 @@
               <div class="mb-4" id="roundsContainer">
                 <label class="block text-sm font-medium mb-2">Number of Rounds</label>
                 <input type="number" id="totalRounds" value="5" min="1" max="15"
-                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
                   aria-label="Number of rounds">
               </div>
 
               <div class="mb-4">
                 <label class="block text-sm font-medium mb-2">Match Format</label>
-                <select id="matchFormat" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="Match format">
+                <select id="matchFormat" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400" aria-label="Match format">
                   <option value="bo1">Best of 1</option>
                   <option value="bo3" selected>Best of 3</option>
                 </select>
@@ -1017,7 +1091,7 @@
 
               <div class="mb-4">
                 <label class="block text-sm font-medium mb-2">Point Structure</label>
-                <select id="pointStructure" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="Point structure">
+                <select id="pointStructure" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400" aria-label="Point structure">
                   <option value="3-1-0" selected>3-1-0 (Win-Draw-Loss)</option>
                   <option value="2-1-0">2-1-0 (Win-Draw-Loss)</option>
                   <option value="1-0-0">1-0-0 (Win-Loss only)</option>
@@ -1026,7 +1100,7 @@
 
               <div class="mb-4">
                 <label class="block text-sm font-medium mb-2">Seeding Method (Round 1)</label>
-                <select id="seedingMethod" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="Seeding method">
+                <select id="seedingMethod" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400" aria-label="Seeding method">
                   <option value="random" selected>Random</option>
                   <option value="rating">By Rating</option>
                 </select>
@@ -1034,7 +1108,7 @@
 
               <div class="mb-4" id="topCutContainer">
                 <label class="block text-sm font-medium mb-2">Top Cut Size (0 for none)</label>
-                <select id="topCutSize" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="Top cut size">
+                <select id="topCutSize" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400" aria-label="Top cut size">
                   <option value="0">No Top Cut</option>
                   <option value="2">Top 2</option>
                   <option value="4">Top 4</option>
@@ -1046,11 +1120,11 @@
               <div class="mb-6">
                 <label class="block text-sm font-medium mb-2">Round Duration (minutes)</label>
                 <input type="number" id="roundDuration" value="50" min="10" max="180" step="5"
-                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
                   aria-label="Round duration in minutes">
               </div>
 
-              <button onclick="startNewTournament()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-6 rounded-lg transition focus-visible">
+              <button onclick="startNewTournament()" class="w-full bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-bold py-3 px-6 rounded-lg transition focus-visible">
                 Start New Tournament
               </button>
             </div>
@@ -1117,7 +1191,7 @@
                 </p>
               </div>
               <div class="text-left sm:text-right w-full sm:w-auto">
-                <div class="text-3xl sm:text-4xl font-bold text-blue-600 mb-2" role="timer" aria-live="polite">${timer}</div>
+                <div class="text-3xl sm:text-4xl font-bold text-pink-600 mb-2" role="timer" aria-live="polite">${timer}</div>
                 <div class="text-xs sm:text-sm text-gray-600">${activePlayers.length} Active Players</div>
               </div>
             </div>
@@ -1180,24 +1254,24 @@
               <p class="text-gray-600 mb-6 text-sm sm:text-base">
                 ${isRoundRobin ? 'All players will face each other once' : 'Pairings will be created based on ' + (state.seedingMethod === 'rating' ? 'player ratings' : 'random seeding')}
               </p>
-              <button onclick="${isRoundRobin ? 'createRoundRobinSchedule()' : 'createSwissPairings()'}" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-6 sm:px-8 rounded-lg transition text-base sm:text-lg focus-visible">
+              <button onclick="${isRoundRobin ? 'createRoundRobinSchedule()' : 'createSwissPairings()'}" class="bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-bold py-3 px-6 sm:px-8 rounded-lg transition text-base sm:text-lg focus-visible">
                 Create ${isRoundRobin ? 'Round Robin Schedule' : 'Round 1 Pairings'}
               </button>
             </div>
           ` : `
             <div class="mb-4 sm:mb-6 no-print flex flex-wrap gap-2">
               ${canStartNextRound ? `
-                <button onclick="createSwissPairings()" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 sm:py-3 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
+                <button onclick="createSwissPairings()" class="bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-bold py-2 sm:py-3 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
                   Start Round ${state.currentRound + 1}
                 </button>
               ` : ''}
               ${canContinueRR ? `
-                <button onclick="advanceRoundRobin()" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 sm:py-3 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
+                <button onclick="advanceRoundRobin()" class="bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-bold py-2 sm:py-3 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
                   Start Round ${state.currentRound + 1}
                 </button>
               ` : ''}
               ${canStartTopCut ? `
-                <button onclick="startTopCut()" class="bg-green-500 hover:bg-green-600 text-white font-bold py-2 sm:py-3 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
+                <button onclick="startTopCut()" class="bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-500 hover:to-teal-500 text-white font-bold py-2 sm:py-3 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
                   Start Top ${state.topCutSize}
                 </button>
               ` : ''}
@@ -1250,7 +1324,7 @@
 
                       ${!pairing.completed ? `
                         <button onclick="submitResult('${pairing.id}')"
-                          class="w-full bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded transition text-sm sm:text-base focus-visible">
+                          class="w-full bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-medium py-2 px-4 rounded transition text-sm sm:text-base focus-visible">
                           Submit Result
                         </button>
                       ` : ''}
@@ -1328,15 +1402,15 @@
             <h2 class="text-lg sm:text-xl font-bold text-gray-800 mb-4">Add New Player</h2>
             <div class="flex flex-col sm:flex-row gap-2">
               <input type="text" id="newPlayerName" placeholder="Player name"
-                class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm sm:text-base focus-visible"
+                class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm sm:text-base focus-visible"
                 onkeypress="if(event.key==='Enter') addPlayerFromInput()"
                 aria-label="New player name">
               ${state.seedingMethod === 'rating' ? `
                 <input type="number" id="newPlayerRating" placeholder="Rating (1500)" value="1500"
-                  class="w-full sm:w-32 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm sm:text-base focus-visible"
+                  class="w-full sm:w-32 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm sm:text-base focus-visible"
                   aria-label="Player rating">
               ` : ''}
-              <button onclick="addPlayerFromInput()" class="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
+              <button onclick="addPlayerFromInput()" class="bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-medium py-2 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
                 Add Player
               </button>
             </div>
@@ -1351,11 +1425,11 @@
                   <span class="font-medium text-sm sm:text-base flex-1">${player.name}${state.seedingMethod === 'rating' ? ` (${player.rating})` : ''}</span>
                   <div class="flex gap-2">
                     ${state.currentRound > 0 ? `
-                      <button onclick="dropPlayer('${player.id}')" class="text-xs sm:text-sm bg-yellow-500 hover:bg-yellow-600 text-white px-3 py-1 rounded transition focus-visible">
+                      <button onclick="dropPlayer('${player.id}')" class="text-xs sm:text-sm bg-gradient-to-r from-amber-300 to-yellow-400 hover:from-amber-400 hover:to-yellow-500 text-white px-3 py-1 rounded transition focus-visible">
                         Drop
                       </button>
                     ` : `
-                      <button onclick="removePlayer('${player.id}')" class="text-xs sm:text-sm bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded transition focus-visible">
+                      <button onclick="removePlayer('${player.id}')" class="text-xs sm:text-sm bg-gradient-to-r from-rose-400 to-pink-500 hover:from-rose-500 hover:to-pink-600 text-white px-3 py-1 rounded transition focus-visible">
                         Remove
                       </button>
                     `}
@@ -1372,7 +1446,7 @@
                 ${droppedPlayers.map(player => `
                   <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg opacity-75 flex-wrap gap-2">
                     <span class="font-medium text-sm sm:text-base">${player.name}</span>
-                    <button onclick="reactivatePlayer('${player.id}')" class="text-xs sm:text-sm bg-green-500 hover:bg-green-600 text-white px-3 py-1 rounded transition focus-visible">
+                    <button onclick="reactivatePlayer('${player.id}')" class="text-xs sm:text-sm bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-500 hover:to-teal-500 text-white px-3 py-1 rounded transition focus-visible">
                       Reactivate
                     </button>
                   </div>
@@ -1524,13 +1598,13 @@
             <p class="text-gray-600 text-sm sm:text-base">${state.tournamentName || 'Tournament'}</p>
 
             <div class="flex flex-wrap gap-2 mt-4">
-              <button onclick="backToSwiss()" class="bg-gray-500 hover:bg-gray-600 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
+              <button onclick="backToSwiss()" class="bg-gradient-to-r from-purple-300 to-purple-400 hover:from-purple-400 hover:to-purple-500 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
                 ← Back to Swiss
               </button>
-              <button onclick="exportToCSV()" class="bg-green-500 hover:bg-green-600 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
+              <button onclick="exportToCSV()" class="bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-500 hover:to-teal-500 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
                 Export Results
               </button>
-              <button onclick="resetTournament()" class="bg-red-500 hover:bg-red-600 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
+              <button onclick="resetTournament()" class="bg-gradient-to-r from-rose-400 to-pink-500 hover:from-rose-500 hover:to-pink-600 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
                 Reset Tournament
               </button>
             </div>
@@ -1573,7 +1647,7 @@
 
                           ${!match.winner ? `
                             <button onclick="submitTopCutResultHandler('${match.id}', ${roundIndex})"
-                              class="w-full bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded transition text-sm sm:text-base focus-visible">
+                              class="w-full bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-medium py-2 px-4 rounded transition text-sm sm:text-base focus-visible">
                               Submit Result
                             </button>
                           ` : ''}
@@ -1609,10 +1683,10 @@
             <p class="text-gray-600 text-sm sm:text-base">${state.tournamentName || 'Tournament'}</p>
 
             <div class="flex flex-wrap gap-2 mt-4">
-              <button onclick="exportToCSV()" class="bg-green-500 hover:bg-green-600 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
+              <button onclick="exportToCSV()" class="bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-500 hover:to-teal-500 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
                 Export Results
               </button>
-              <button onclick="resetTournament()" class="bg-red-500 hover:bg-red-600 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
+              <button onclick="resetTournament()" class="bg-gradient-to-r from-rose-400 to-pink-500 hover:from-rose-500 hover:to-pink-600 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
                 Reset Tournament
               </button>
             </div>
@@ -1690,7 +1764,7 @@
 
             ${!match.winner ? `
               <button onclick="submitDoubleElimResult('${match.id}', ${roundIndex}, '${bracket}')"
-                class="w-full bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded transition text-sm sm:text-base focus-visible">
+                class="w-full bg-gradient-to-r from-pink-500 to-purple-500 hover:from-pink-600 hover:to-purple-600 text-white font-medium py-2 px-4 rounded transition text-sm sm:text-base focus-visible">
                 Submit Result
               </button>
             ` : ''}
