@@ -1,2066 +1,398 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-AU">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Swiss Tournament Manager</title>
-  <meta name="description" content="Professional tournament management system with multiple formats">
-
-  <!-- PWA Meta Tags -->
-  <meta name="theme-color" content="#ffc9dd">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Tournament Manager">
-  <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-  <link rel="apple-touch-icon" href="icon-192.png">
-
-  <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    /* Elegant Pastel Palette */
-    :root {
-      --blush: #ffd6e8;
-      --powder-blue: #d4e7f7;
-      --soft-lavender: #e8dff5;
-      --cream: #fdf8f5;
-      --soft-pink: #ffc9dd;
-      --sky-blue: #dfe9f5;
-      --mint: #d4f0dd;
-      --peach: #ffe8d9;
-      --rose-quartz: #f7d6e0;
-      --serenity: #b8d4e8;
-    }
-
-    body {
-      background: linear-gradient(135deg, #a8d5f7 0%, #c5d9f5 30%, #e0d5f5 60%, #ffd6e8 100%);
-      min-height: 100vh;
-    }
-
-    /* Colorful dropdown styling */
-    select, input {
-      color: #1f2937 !important;
-      background: linear-gradient(135deg, #fff, #f0f9ff) !important;
-      border: 2px solid #bae6fd !important;
-    }
-
-    select option {
-      background: white;
-      color: #1f2937;
-    }
-
-    select:hover, input:hover {
-      border-color: #7dd3fc !important;
-    }
-
-    @media print {
-      .no-print { display: none !important; }
-      body { background: white !important; }
-      .match-slip { page-break-after: always; }
-    }
-
-    .pairing-card {
-      break-inside: avoid;
-      page-break-inside: avoid;
-    }
-
-    .fade-in {
-      animation: fadeIn 0.3s ease-in;
-    }
-
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(-10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    /* Mobile optimizations */
-    @media (max-width: 640px) {
-      .mobile-stack { flex-direction: column; }
-      .mobile-full { width: 100%; }
-      .mobile-text-sm { font-size: 0.875rem; }
-    }
-
-    /* Accessibility */
-    .focus-visible:focus {
-      outline: 2px solid #c7a4d8;
-      outline-offset: 2px;
-    }
-
-    /* Keyboard navigation indicator */
-    *:focus-visible {
-      outline: 2px solid #c7a4d8;
-      outline-offset: 2px;
-      border-radius: 4px;
-    }
-
-    /* Elegant button styles */
-    .btn-primary {
-      background: linear-gradient(135deg, #ffc9dd, #d4b5e8);
-      box-shadow: 0 2px 4px rgba(255, 201, 221, 0.3);
-    }
-
-    .btn-primary:hover {
-      background: linear-gradient(135deg, #ffb3d1, #c7a4d8);
-      box-shadow: 0 4px 6px rgba(255, 201, 221, 0.4);
-    }
-
-    .btn-success {
-      background: linear-gradient(135deg, #d4f0dd, #b8dcc8);
-    }
-
-    .btn-warning {
-      background: linear-gradient(135deg, #ffe8d9, #ffd4b8);
-    }
-
-    .btn-danger {
-      background: linear-gradient(135deg, #ffc9dd, #ffb3d1);
-    }
-
-    /* Pretty cards */
-    .card {
-      background: rgba(255, 255, 255, 0.95);
-      backdrop-filter: blur(10px);
-      border: 1px solid rgba(255, 201, 221, 0.3);
-    }
-
-    /* Gradient text */
-    .gradient-text {
-      background: linear-gradient(135deg, #ffc9dd, #d4b5e8);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tournament Controller</title>
+    <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="app"></div>
-
-  <!-- Match Slip Print Template -->
-  <div id="match-slips-print" class="hidden"></div>
-
-  <script>
-    // Tournament State Management
-    const state = {
-      tournamentName: '',
-      tournamentType: 'swiss', // swiss, roundrobin, doubleelim
-      totalRounds: 3,
-      currentRound: 0,
-      players: [],
-      pairings: [],
-      results: [],
-      topCutSize: 8,
-      topCutStarted: false,
-      topCutBracket: null,
-      history: [],
-      historyIndex: -1,
-      timerEndTime: null,
-      roundDuration: 50,
-
-      // New format options
-      matchFormat: 'bo3', // bo1, bo3
-      pointStructure: '3-1-0', // 3-1-0, 2-1-0, 1-0-0
-      allowManualPairing: false,
-      seedingMethod: 'random', // random, manual, rating
-      playerRatings: {}, // For seeding
-
-      // Round Robin specific
-      roundRobinSchedule: null,
-
-      // Double Elimination specific
-      doubleElimBracket: null,
-
-      // Analytics
-      matchHistory: [],
-      roundTimes: []
-    };
-
-    // Player structure: { id, name, active, wins, losses, draws, gameWins, gameLosses, byes, opponents: [], rating: 0 }
-
-    // Utility Functions
-    function generateId() {
-      return Date.now().toString(36) + Math.random().toString(36).substr(2);
-    }
-
-    function safeExecute(fn, errorMsg) {
-      try {
-        fn();
-      } catch (error) {
-        console.error(errorMsg, error);
-        return false;
-      }
-      return true;
-    }
-
-    // LocalStorage Management
-    function saveState() {
-      safeExecute(() => {
-        localStorage.setItem('tournamentState', JSON.stringify(state));
-      }, 'Failed to save state');
-    }
-
-    function loadState() {
-      const saved = localStorage.getItem('tournamentState');
-      if (!saved) return false;
-
-      safeExecute(() => {
-        const loaded = JSON.parse(saved);
-        Object.assign(state, loaded);
-      }, 'Failed to load state');
-
-      return state.players.length > 0;
-    }
-
-    function clearState() {
-      localStorage.removeItem('tournamentState');
-      Object.assign(state, {
-        tournamentName: '',
-        tournamentType: 'swiss',
-        totalRounds: 3,
-        currentRound: 0,
-        players: [],
-        pairings: [],
-        results: [],
-        topCutSize: 8,
-        topCutStarted: false,
-        topCutBracket: null,
-        history: [],
-        historyIndex: -1,
-        timerEndTime: null,
-        roundDuration: 50,
-        matchFormat: 'bo3',
-        pointStructure: '3-1-0',
-        allowManualPairing: false,
-        seedingMethod: 'random',
-        playerRatings: {},
-        roundRobinSchedule: null,
-        doubleElimBracket: null,
-        matchHistory: [],
-        roundTimes: []
-      });
-    }
-
-    // History Management (Undo/Redo)
-    function saveHistory() {
-      state.history = state.history.slice(0, state.historyIndex + 1);
-
-      const snapshot = {
-        currentRound: state.currentRound,
-        players: JSON.parse(JSON.stringify(state.players)),
-        pairings: JSON.parse(JSON.stringify(state.pairings)),
-        results: JSON.parse(JSON.stringify(state.results)),
-        topCutStarted: state.topCutStarted,
-        topCutBracket: state.topCutBracket ? JSON.parse(JSON.stringify(state.topCutBracket)) : null,
-        matchHistory: JSON.parse(JSON.stringify(state.matchHistory))
-      };
-
-      state.history.push(snapshot);
-      state.historyIndex++;
-
-      if (state.history.length > 50) {
-        state.history.shift();
-        state.historyIndex--;
-      }
-    }
-
-    function undo() {
-      if (state.historyIndex > 0) {
-        state.historyIndex--;
-        const snapshot = state.history[state.historyIndex];
-        Object.assign(state, {
-          currentRound: snapshot.currentRound,
-          players: JSON.parse(JSON.stringify(snapshot.players)),
-          pairings: JSON.parse(JSON.stringify(snapshot.pairings)),
-          results: JSON.parse(JSON.stringify(snapshot.results)),
-          topCutStarted: snapshot.topCutStarted,
-          topCutBracket: snapshot.topCutBracket ? JSON.parse(JSON.stringify(snapshot.topCutBracket)) : null,
-          matchHistory: JSON.parse(JSON.stringify(snapshot.matchHistory))
-        });
-        saveState();
-        render();
-      }
-    }
-
-    function redo() {
-      if (state.historyIndex < state.history.length - 1) {
-        state.historyIndex++;
-        const snapshot = state.history[state.historyIndex];
-        Object.assign(state, {
-          currentRound: snapshot.currentRound,
-          players: JSON.parse(JSON.stringify(snapshot.players)),
-          pairings: JSON.parse(JSON.stringify(snapshot.pairings)),
-          results: JSON.parse(JSON.stringify(snapshot.results)),
-          topCutStarted: snapshot.topCutStarted,
-          topCutBracket: snapshot.topCutBracket ? JSON.parse(JSON.stringify(snapshot.topCutBracket)) : null,
-          matchHistory: JSON.parse(JSON.stringify(snapshot.matchHistory))
-        });
-        saveState();
-        render();
-      }
-    }
-
-    // Player Management
-    function addPlayer(name, rating = 1500) {
-      if (!name.trim()) return;
-
-      saveHistory();
-
-      const player = {
-        id: generateId(),
-        name: name.trim(),
-        active: true,
-        wins: 0,
-        losses: 0,
-        draws: 0,
-        gameWins: 0,
-        gameLosses: 0,
-        byes: 0,
-        opponents: [],
-        rating: rating
-      };
-
-      state.players.push(player);
-      saveState();
-      render();
-    }
-
-    function removePlayer(playerId) {
-      if (state.currentRound > 0) {
-        if (!confirm('Removing a player after rounds have started may affect standings. Continue?')) {
-          return;
-        }
-      }
-
-      saveHistory();
-      state.players = state.players.filter(p => p.id !== playerId);
-      saveState();
-      render();
-    }
-
-    function dropPlayer(playerId) {
-      saveHistory();
-      const player = state.players.find(p => p.id === playerId);
-      if (player) {
-        player.active = false;
-        saveState();
-        render();
-      }
-    }
-
-    function reactivatePlayer(playerId) {
-      saveHistory();
-      const player = state.players.find(p => p.id === playerId);
-      if (player) {
-        player.active = true;
-        saveState();
-        render();
-      }
-    }
-
-    // Points calculation based on structure
-    function getMatchPoints(result) {
-      const [winPts, drawPts, lossPts] = state.pointStructure.split('-').map(Number);
-      if (result === 'win') return winPts;
-      if (result === 'draw') return drawPts;
-      return lossPts;
-    }
-
-    function getPlayerPoints(player) {
-      const [winPts, drawPts] = state.pointStructure.split('-').map(Number);
-      return player.wins * winPts + player.draws * drawPts;
-    }
-
-    // Swiss Pairing Algorithm
-    function createSwissPairings() {
-      const activePlayers = state.players.filter(p => p.active);
-
-      if (activePlayers.length < 2) {
-        alert('Need at least 2 active players to create pairings');
-        return;
-      }
-
-      saveHistory();
-
-      // Record round start time for analytics
-      const roundStartTime = Date.now();
-
-      let sorted;
-      if (state.currentRound === 0 && state.seedingMethod === 'rating') {
-        // Seed by rating for first round
-        sorted = [...activePlayers].sort((a, b) => b.rating - a.rating);
-      } else if (state.currentRound === 0 && state.seedingMethod === 'random') {
-        // Random seeding
-        sorted = [...activePlayers].sort(() => Math.random() - 0.5);
-      } else {
-        // Sort by points and tiebreakers
-        sorted = [...activePlayers].sort((a, b) => {
-          const aPoints = getPlayerPoints(a);
-          const bPoints = getPlayerPoints(b);
-          if (aPoints !== bPoints) return bPoints - aPoints;
-
-          const aOMW = calculateOMW(a);
-          const bOMW = calculateOMW(b);
-          if (Math.abs(aOMW - bOMW) > 0.001) return bOMW - aOMW;
-
-          const aGWP = calculateGWP(a);
-          const bGWP = calculateGWP(b);
-          if (Math.abs(aGWP - bGWP) > 0.001) return bGWP - aGWP;
-
-          return calculateOGW(b) - calculateOGW(a);
-        });
-      }
-
-      const pairings = [];
-      const paired = new Set();
-
-      // Handle odd player count (bye)
-      if (sorted.length % 2 === 1) {
-        for (let i = sorted.length - 1; i >= 0; i--) {
-          if (sorted[i].byes === 0) {
-            sorted[i].byes++;
-            sorted[i].wins++;
-            pairings.push({
-              id: generateId(),
-              player1: sorted[i],
-              player2: null,
-              isBye: true,
-              tableNumber: pairings.length + 1
-            });
-            paired.add(sorted[i].id);
-            break;
-          }
-        }
-      }
-
-      // Pair players
-      for (let i = 0; i < sorted.length; i++) {
-        if (paired.has(sorted[i].id)) continue;
-
-        for (let j = i + 1; j < sorted.length; j++) {
-          if (paired.has(sorted[j].id)) continue;
-
-          if (!sorted[i].opponents.includes(sorted[j].id)) {
-            pairings.push({
-              id: generateId(),
-              player1: sorted[i],
-              player2: sorted[j],
-              isBye: false,
-              tableNumber: pairings.length + 1
-            });
-            paired.add(sorted[i].id);
-            paired.add(sorted[j].id);
-            break;
-          }
-        }
-
-        if (!paired.has(sorted[i].id)) {
-          for (let j = i + 1; j < sorted.length; j++) {
-            if (paired.has(sorted[j].id)) continue;
-
-            pairings.push({
-              id: generateId(),
-              player1: sorted[i],
-              player2: sorted[j],
-              isBye: false,
-              rematch: true,
-              tableNumber: pairings.length + 1
-            });
-            paired.add(sorted[i].id);
-            paired.add(sorted[j].id);
-            break;
-          }
-        }
-      }
-
-      state.currentRound++;
-      state.pairings[state.currentRound - 1] = pairings;
-      state.timerEndTime = Date.now() + (state.roundDuration * 60 * 1000);
-
-      // Record for analytics
-      if (state.roundTimes.length < state.currentRound) {
-        state.roundTimes.push({ start: roundStartTime, end: null });
-      }
-
-      saveState();
-      render();
-    }
-
-    // Round Robin Pairing
-    function createRoundRobinSchedule() {
-      const activePlayers = state.players.filter(p => p.active);
-      if (activePlayers.length < 2) {
-        alert('Need at least 2 players for round robin');
-        return;
-      }
-
-      saveHistory();
-
-      const n = activePlayers.length;
-      const rounds = n % 2 === 0 ? n - 1 : n;
-      const schedule = [];
-
-      let players = [...activePlayers];
-      if (n % 2 === 1) {
-        players.push({ id: 'bye', name: 'BYE', active: false });
-      }
-
-      const half = players.length / 2;
-
-      for (let round = 0; round < rounds; round++) {
-        const roundPairings = [];
-
-        for (let i = 0; i < half; i++) {
-          const p1 = players[i];
-          const p2 = players[players.length - 1 - i];
-
-          if (p1.id !== 'bye' && p2.id !== 'bye') {
-            roundPairings.push({
-              id: generateId(),
-              player1: p1,
-              player2: p2,
-              isBye: false,
-              tableNumber: roundPairings.length + 1
-            });
-          } else if (p1.id !== 'bye') {
-            p1.byes++;
-            p1.wins++;
-            roundPairings.push({
-              id: generateId(),
-              player1: p1,
-              player2: null,
-              isBye: true,
-              tableNumber: roundPairings.length + 1
-            });
-          } else if (p2.id !== 'bye') {
-            p2.byes++;
-            p2.wins++;
-            roundPairings.push({
-              id: generateId(),
-              player1: p2,
-              player2: null,
-              isBye: true,
-              tableNumber: roundPairings.length + 1
-            });
-          }
-        }
-
-        schedule.push(roundPairings);
-
-        // Rotate players (keep first fixed)
-        const temp = players[1];
-        players.splice(1, 1);
-        players.push(temp);
-      }
-
-      state.roundRobinSchedule = schedule;
-      state.totalRounds = rounds;
-      state.currentRound = 1;
-      state.pairings = schedule;
-      state.timerEndTime = Date.now() + (state.roundDuration * 60 * 1000);
-
-      saveState();
-      render();
-    }
-
-    // Double Elimination Bracket
-    function createDoubleElimBracket() {
-      const activePlayers = state.players.filter(p => p.active);
-
-      if (activePlayers.length < 2) {
-        alert('Need at least 2 players for double elimination');
-        return;
-      }
-
-      saveHistory();
-
-      const sorted = [...activePlayers].sort((a, b) => b.rating - a.rating);
-
-      state.doubleElimBracket = {
-        winners: [],
-        losers: [],
-        currentWinnersRound: 0,
-        currentLosersRound: 0,
-        champion: null
-      };
-
-      // Create first round of winners bracket
-      const firstRound = [];
-      for (let i = 0; i < sorted.length; i += 2) {
-        if (i + 1 < sorted.length) {
-          firstRound.push({
-            id: generateId(),
-            player1: sorted[i],
-            player2: sorted[i + 1],
-            winner: null,
-            loser: null,
-            player1GameWins: 0,
-            player2GameWins: 0
-          });
-        } else {
-          // Bye for odd number
-          firstRound.push({
-            id: generateId(),
-            player1: sorted[i],
-            player2: null,
-            winner: sorted[i],
-            loser: null,
-            player1GameWins: 2,
-            player2GameWins: 0
-          });
-        }
-      }
-
-      state.doubleElimBracket.winners.push(firstRound);
-      state.tournamentType = 'doubleelim';
-
-      saveState();
-      render();
-    }
-
-    // Tiebreaker Calculations
-    function calculateOMW(player) {
-      if (player.opponents.length === 0) return 0;
-
-      let totalOMW = 0;
-      player.opponents.forEach(oppId => {
-        const opponent = state.players.find(p => p.id === oppId);
-        if (opponent) {
-          const oppMatches = opponent.wins + opponent.losses + opponent.draws;
-          if (oppMatches > 0) {
-            totalOMW += Math.max(0.33, opponent.wins / oppMatches);
-          }
-        }
-      });
-
-      return totalOMW / player.opponents.length;
-    }
-
-    function calculateGWP(player) {
-      const total = player.gameWins + player.gameLosses;
-      if (total === 0) return 0;
-      return player.gameWins / total;
-    }
-
-    function calculateOGW(player) {
-      if (player.opponents.length === 0) return 0;
-
-      let totalOGW = 0;
-      player.opponents.forEach(oppId => {
-        const opponent = state.players.find(p => p.id === oppId);
-        if (opponent) {
-          totalOGW += calculateGWP(opponent);
-        }
-      });
-
-      return totalOGW / player.opponents.length;
-    }
-
-    // Match Result Submission
-    function submitMatchResult(pairingId, player1GameWins, player2GameWins) {
-      if (player1GameWins < 0 || player2GameWins < 0) {
-        alert('Game wins cannot be negative');
-        return;
-      }
-
-      saveHistory();
-
-      const pairing = state.pairings[state.currentRound - 1].find(p => p.id === pairingId);
-      if (!pairing) return;
-
-      const player1 = state.players.find(p => p.id === pairing.player1.id);
-      const player2 = pairing.player2 ? state.players.find(p => p.id === pairing.player2.id) : null;
-
-      if (!player1) return;
-
-      // Update game wins/losses
-      player1.gameWins += player1GameWins;
-      player1.gameLosses += player2GameWins;
-
-      if (player2) {
-        player2.gameWins += player2GameWins;
-        player2.gameLosses += player1GameWins;
-
-        // Determine match winner
-        if (player1GameWins > player2GameWins) {
-          player1.wins++;
-          player2.losses++;
-        } else if (player2GameWins > player1GameWins) {
-          player2.wins++;
-          player1.losses++;
-        } else {
-          player1.draws++;
-          player2.draws++;
-        }
-
-        // Add to opponents list
-        if (!player1.opponents.includes(player2.id)) {
-          player1.opponents.push(player2.id);
-        }
-        if (!player2.opponents.includes(player1.id)) {
-          player2.opponents.push(player1.id);
-        }
-
-        // Analytics - record match
-        state.matchHistory.push({
-          round: state.currentRound,
-          player1Id: player1.id,
-          player2Id: player2.id,
-          player1GameWins,
-          player2GameWins,
-          timestamp: Date.now()
-        });
-      }
-
-      // Mark pairing as complete
-      pairing.completed = true;
-      pairing.player1GameWins = player1GameWins;
-      pairing.player2GameWins = player2GameWins;
-
-      // Check if round complete for analytics
-      const roundComplete = state.pairings[state.currentRound - 1].every(p => p.completed || p.isBye);
-      if (roundComplete && state.roundTimes[state.currentRound - 1]) {
-        state.roundTimes[state.currentRound - 1].end = Date.now();
-      }
-
-      saveState();
-      render();
-    }
-
-    // Top Cut
-    function startTopCut() {
-      if (state.currentRound < state.totalRounds) {
-        if (!confirm(`Only ${state.currentRound} of ${state.totalRounds} rounds complete. Start top cut anyway?`)) {
-          return;
-        }
-      }
-
-      saveHistory();
-
-      const standings = getStandings();
-      const topPlayers = standings.slice(0, state.topCutSize);
-
-      if (topPlayers.length < 2) {
-        alert('Need at least 2 players for top cut');
-        return;
-      }
-
-      state.topCutBracket = createBracket(topPlayers);
-      state.topCutStarted = true;
-
-      saveState();
-      render();
-    }
-
-    function createBracket(players) {
-      const bracket = {
-        rounds: [],
-        currentRound: 0
-      };
-
-      const seeds = [];
-      const numPlayers = players.length;
-
-      for (let i = 0; i < numPlayers / 2; i++) {
-        seeds.push({
-          id: generateId(),
-          player1: players[i],
-          player2: players[numPlayers - 1 - i],
-          winner: null,
-          player1GameWins: 0,
-          player2GameWins: 0
-        });
-      }
-
-      bracket.rounds.push(seeds);
-      return bracket;
-    }
-
-    function submitTopCutResult(matchId, roundIndex, player1GameWins, player2GameWins) {
-      if (player1GameWins === player2GameWins) {
-        alert('Top cut matches cannot be draws. Please enter a winner.');
-        return;
-      }
-
-      saveHistory();
-
-      const match = state.topCutBracket.rounds[roundIndex].find(m => m.id === matchId);
-      if (!match) return;
-
-      match.player1GameWins = player1GameWins;
-      match.player2GameWins = player2GameWins;
-      match.winner = player1GameWins > player2GameWins ? match.player1 : match.player2;
-
-      const roundComplete = state.topCutBracket.rounds[roundIndex].every(m => m.winner);
-
-      if (roundComplete && roundIndex === state.topCutBracket.rounds.length - 1) {
-        const winners = state.topCutBracket.rounds[roundIndex].map(m => m.winner);
-        if (winners.length > 1) {
-          const nextRound = [];
-          for (let i = 0; i < winners.length; i += 2) {
-            nextRound.push({
-              id: generateId(),
-              player1: winners[i],
-              player2: winners[i + 1],
-              winner: null,
-              player1GameWins: 0,
-              player2GameWins: 0
-            });
-          }
-          state.topCutBracket.rounds.push(nextRound);
-        }
-      }
-
-      saveState();
-      render();
-    }
-
-    // Standings
-    function getStandings() {
-      return [...state.players].sort((a, b) => {
-        const aPoints = getPlayerPoints(a);
-        const bPoints = getPlayerPoints(b);
-        if (aPoints !== bPoints) return bPoints - aPoints;
-
-        const aOMW = calculateOMW(a);
-        const bOMW = calculateOMW(b);
-        if (Math.abs(aOMW - bOMW) > 0.001) return bOMW - aOMW;
-
-        const aGWP = calculateGWP(a);
-        const bGWP = calculateGWP(b);
-        if (Math.abs(aGWP - bGWP) > 0.001) return bGWP - aGWP;
-
-        const aOGW = calculateOGW(a);
-        const bOGW = calculateOGW(b);
-        return bOGW - aOGW;
-      });
-    }
-
-    // Export Functions
-    function exportToCSV() {
-      const standings = getStandings();
-      let csv = 'Rank,Name,Points,W-L-D,Game W-L,OMW%,GW%,OGW%\n';
-
-      standings.forEach((player, index) => {
-        const points = getPlayerPoints(player);
-        const omw = (calculateOMW(player) * 100).toFixed(2);
-        const gwp = (calculateGWP(player) * 100).toFixed(2);
-        const ogw = (calculateOGW(player) * 100).toFixed(2);
-
-        csv += `${index + 1},"${player.name}",${points},${player.wins}-${player.losses}-${player.draws},${player.gameWins}-${player.gameLosses},${omw},${gwp},${ogw}\n`;
-      });
-
-      const blob = new Blob([csv], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${state.tournamentName || 'tournament'}_standings.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    function exportToJSON() {
-      const data = {
-        ...state,
-        exportDate: new Date().toISOString(),
-        version: '2.0'
-      };
-
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${state.tournamentName || 'tournament'}_data.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    function importFromJSON() {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = '.json';
-
-      input.onchange = (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          try {
-            const data = JSON.parse(event.target.result);
-
-            if (confirm('Import tournament data? This will replace current data.')) {
-              Object.assign(state, data);
-              delete state.exportDate;
-              delete state.version;
-              saveState();
-              render();
-              alert('Tournament data imported successfully!');
-            }
-          } catch (error) {
-            alert('Failed to import data. Invalid file format.');
-          }
-        };
-        reader.readAsText(file);
-      };
-
-      input.click();
-    }
-
-    function printStandings() {
-      window.print();
-    }
-
-    function printMatchSlips() {
-      const currentPairings = state.pairings[state.currentRound - 1];
-      if (!currentPairings || currentPairings.length === 0) {
-        alert('No pairings to print');
-        return;
-      }
-
-      const printDiv = document.getElementById('match-slips-print');
-      printDiv.innerHTML = currentPairings.map((pairing, index) => {
-        if (pairing.isBye) {
-          return `
-            <div class="match-slip p-8 border-4 border-gray-800 bg-white" style="width: 8.5in; height: 5.5in;">
-              <div class="text-center mb-6">
-                <h1 class="text-4xl font-bold">${state.tournamentName || 'Tournament'}</h1>
-                <p class="text-2xl mt-2">Round ${state.currentRound}</p>
-              </div>
-              <div class="border-4 border-gray-800 p-6 text-center">
-                <h2 class="text-6xl font-bold mb-4">BYE</h2>
-                <p class="text-3xl">${pairing.player1.name}</p>
-                <p class="text-xl mt-4 text-gray-600">Automatic Win - Enjoy your break!</p>
-              </div>
-            </div>
-          `;
-        }
-
-        return `
-          <div class="match-slip p-8 border-4 border-gray-800 bg-white" style="width: 8.5in; height: 5.5in;">
-            <div class="text-center mb-6">
-              <h1 class="text-3xl font-bold">${state.tournamentName || 'Tournament'}</h1>
-              <p class="text-xl mt-1">Round ${state.currentRound} - Table ${pairing.tableNumber}</p>
-            </div>
-
-            <div class="space-y-4 mb-6">
-              <div class="border-2 border-gray-800 p-4">
-                <p class="text-2xl font-bold">${pairing.player1.name}</p>
-                <div class="flex gap-2 mt-2">
-                  ${[...Array(state.matchFormat === 'bo3' ? 3 : 1)].map((_, i) =>
-                    `<div class="w-12 h-12 border-2 border-gray-400"></div>`
-                  ).join('')}
-                </div>
-              </div>
-
-              <div class="text-center text-3xl font-bold">VS</div>
-
-              <div class="border-2 border-gray-800 p-4">
-                <p class="text-2xl font-bold">${pairing.player2.name}</p>
-                <div class="flex gap-2 mt-2">
-                  ${[...Array(state.matchFormat === 'bo3' ? 3 : 1)].map((_, i) =>
-                    `<div class="w-12 h-12 border-2 border-gray-400"></div>`
-                  ).join('')}
-                </div>
-              </div>
-            </div>
-
-            <div class="border-t-2 border-gray-400 pt-4">
-              <p class="text-sm">Match Format: ${state.matchFormat.toUpperCase()}</p>
-              <p class="text-sm mt-1">Both players must sign result sheet:</p>
-              <div class="grid grid-cols-2 gap-4 mt-2">
-                <div class="border-b border-gray-800 pb-1">Player 1 Signature</div>
-                <div class="border-b border-gray-800 pb-1">Player 2 Signature</div>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      printDiv.classList.remove('hidden');
-      window.print();
-      printDiv.classList.add('hidden');
-    }
-
-    // Timer
-    function updateTimer() {
-      if (!state.timerEndTime) return '';
-
-      const now = Date.now();
-      const remaining = Math.max(0, state.timerEndTime - now);
-
-      if (remaining === 0) return 'Time Expired!';
-
-      const minutes = Math.floor(remaining / 60000);
-      const seconds = Math.floor((remaining % 60000) / 1000);
-
-      return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-    }
-
-    // Analytics
-    function getAnalytics() {
-      const totalMatches = state.matchHistory.length;
-      const avgGamesPerMatch = totalMatches > 0
-        ? state.matchHistory.reduce((sum, m) => sum + m.player1GameWins + m.player2GameWins, 0) / totalMatches
-        : 0;
-
-      const roundDurations = state.roundTimes
-        .filter(r => r.end)
-        .map(r => (r.end - r.start) / 60000);
-
-      const avgRoundTime = roundDurations.length > 0
-        ? roundDurations.reduce((sum, d) => sum + d, 0) / roundDurations.length
-        : 0;
-
-      return {
-        totalMatches,
-        avgGamesPerMatch: avgGamesPerMatch.toFixed(1),
-        avgRoundTime: avgRoundTime.toFixed(1),
-        totalPlayers: state.players.length,
-        activePlayers: state.players.filter(p => p.active).length,
-        droppedPlayers: state.players.filter(p => !p.active).length
-      };
-    }
-
-    // UI Rendering
-    function render() {
-      const app = document.getElementById('app');
-
-      if (state.players.length === 0) {
-        app.innerHTML = renderSetupScreen();
-        attachSetupListeners();
-        return;
-      }
-
-      if (state.tournamentType === 'doubleelim' && state.doubleElimBracket) {
-        app.innerHTML = renderDoubleElimView();
-        attachDoubleElimListeners();
-      } else if (!state.topCutStarted) {
-        app.innerHTML = renderMainView();
-        attachMainListeners();
-      } else {
-        app.innerHTML = renderTopCutView();
-        attachTopCutListeners();
-      }
-    }
-
-    function renderSetupScreen() {
-      const hasSaved = localStorage.getItem('tournamentState');
-
-      return `
-        <div class="min-h-screen flex items-center justify-center bg-gradient-to-br from-pink-100 via-purple-100 to-blue-100 text-gray-800 px-4">
-          <div class="max-w-2xl w-full bg-white/10 backdrop-blur-lg rounded-2xl p-8 shadow-2xl">
-            <h1 class="text-5xl font-bold mb-4 text-center">Tournament Manager</h1>
-            <p class="text-center text-gray-600 mb-8">Multi-format tournament organisation</p>
-
-            ${hasSaved ? `
-              <button onclick="continueExisting()" class="w-full bg-gradient-to-r from-emerald-200 to-teal-200 hover:from-emerald-300 hover:to-teal-300 text-gray-700 text-white font-bold py-4 px-6 rounded-lg mb-4 transition focus-visible">
-                Continue Existing Tournament
-              </button>
-            ` : ''}
-
-            <div class="bg-white/5 rounded-xl p-6 mb-4">
-              <h2 class="text-2xl font-semibold mb-4">New Tournament Setup</h2>
-
-              <div class="mb-4">
-                <label class="block text-sm font-medium mb-2">Tournament Name</label>
-                <input type="text" id="tournamentName" placeholder="e.g., Weekly Tournament"
-                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-purple-400"
-                  aria-label="Tournament name">
-              </div>
-
-              <div class="mb-4">
-                <label class="block text-sm font-medium mb-2">Tournament Type</label>
-                <select id="tournamentType" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400" aria-label="Tournament type">
-                  <option value="swiss" selected>Swiss (Paired by standings)</option>
-                  <option value="roundrobin">Round Robin (Everyone plays everyone)</option>
-                  <option value="doubleelim">Double Elimination (Bracket)</option>
-                </select>
-              </div>
-
-              <div class="mb-4" id="roundsContainer">
-                <label class="block text-sm font-medium mb-2">Number of Rounds</label>
-                <input type="number" id="totalRounds" value="3" min="1" max="15"
-                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
-                  aria-label="Number of rounds">
-              </div>
-
-              <div class="mb-4">
-                <label class="block text-sm font-medium mb-2">Match Format</label>
-                <select id="matchFormat" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400" aria-label="Match format">
-                  <option value="bo1">Best of 1</option>
-                  <option value="bo3" selected>Best of 3</option>
-                </select>
-              </div>
-
-              <div class="mb-4">
-                <label class="block text-sm font-medium mb-2">Point Structure</label>
-                <select id="pointStructure" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400" aria-label="Point structure">
-                  <option value="3-1-0" selected>3-1-0 (Win-Draw-Loss)</option>
-                  <option value="2-1-0">2-1-0 (Win-Draw-Loss)</option>
-                  <option value="1-0-0">1-0-0 (Win-Loss only)</option>
-                </select>
-              </div>
-
-              <div class="mb-4">
-                <label class="block text-sm font-medium mb-2">Seeding Method (Round 1)</label>
-                <select id="seedingMethod" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400" aria-label="Seeding method">
-                  <option value="random" selected>Random</option>
-                  <option value="rating">By Rating</option>
-                </select>
-              </div>
-
-              <div class="mb-4" id="topCutContainer">
-                <label class="block text-sm font-medium mb-2">Top Cut Size</label>
-                <select id="topCutSize" class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400" aria-label="Top cut size">
-                  <option value="0">No Top Cut</option>
-                  <option value="2">Top 2</option>
-                  <option value="4">Top 4</option>
-                  <option value="8" selected>Top 8</option>
-                  <option value="16">Top 16</option>
-                </select>
-              </div>
-
-              <div class="mb-6">
-                <label class="block text-sm font-medium mb-2">Round Duration (minutes)</label>
-                <input type="number" id="roundDuration" value="50" min="10" max="180" step="5"
-                  class="w-full px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
-                  aria-label="Round duration in minutes">
-              </div>
-
-              <button onclick="startNewTournament()" class="w-full bg-gradient-to-r from-pink-200 to-purple-200 hover:from-pink-300 hover:to-purple-300 text-gray-700 text-white font-bold py-3 px-6 rounded-lg transition focus-visible">
-                Start New Tournament
-              </button>
-            </div>
-
-            <div class="flex gap-2">
-              ${hasSaved ? `
-                <button onclick="clearAndStart()" class="flex-1 bg-red-500/50 hover:bg-red-500 text-white font-medium py-2 px-4 rounded-lg transition text-sm focus-visible">
-                  Clear Saved Data
-                </button>
-              ` : ''}
-              <button onclick="importFromJSON()" class="flex-1 bg-purple-500/50 hover:bg-purple-500 text-white font-medium py-2 px-4 rounded-lg transition text-sm focus-visible">
-                Import Tournament
-              </button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function attachSetupListeners() {
-      const tournamentTypeSelect = document.getElementById('tournamentType');
-      if (tournamentTypeSelect) {
-        tournamentTypeSelect.addEventListener('change', (e) => {
-          const type = e.target.value;
-          const roundsContainer = document.getElementById('roundsContainer');
-          const topCutContainer = document.getElementById('topCutContainer');
-
-          if (type === 'roundrobin') {
-            roundsContainer.style.display = 'none';
-            topCutContainer.style.display = 'none';
-          } else if (type === 'doubleelim') {
-            roundsContainer.style.display = 'none';
-            topCutContainer.style.display = 'none';
-          } else {
-            roundsContainer.style.display = 'block';
-            topCutContainer.style.display = 'block';
-          }
-        });
-      }
-    }
-
-    function renderMainView() {
-      const standings = getStandings();
-      const activePlayers = state.players.filter(p => p.active);
-      const droppedPlayers = state.players.filter(p => !p.active);
-      const currentPairings = state.currentRound > 0 ? state.pairings[state.currentRound - 1] : [];
-      const allPairingsComplete = currentPairings.length > 0 && currentPairings.every(p => p.completed || p.isBye);
-      const timer = updateTimer();
-      const analytics = getAnalytics();
-
-      return `
-        <div class="container mx-auto px-2 sm:px-4 py-4 sm:py-6 max-w-7xl">
-          <!-- Header -->
-          <div class="bg-white rounded-lg shadow-md p-4 sm:p-6 mb-4 sm:mb-6 no-print">
-            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-4 gap-4">
-              <div class="w-full sm:w-auto">
-                <h1 class="text-2xl sm:text-3xl font-bold text-gray-800">${state.tournamentName || 'Tournament'}</h1>
-                <p class="text-gray-600 text-sm sm:text-base">
-                  ${state.tournamentType === 'roundrobin' ? 'Round Robin' : state.tournamentType === 'doubleelim' ? 'Double Elimination' : 'Swiss'} -
-                  Round ${state.currentRound}${state.tournamentType === 'swiss' ? ' of ' + state.totalRounds : ''}
-                </p>
-                <p class="text-xs sm:text-sm text-gray-500">
-                  ${state.matchFormat.toUpperCase()} • ${state.pointStructure} points
-                </p>
-              </div>
-              <div class="text-left sm:text-right w-full sm:w-auto">
-                <div class="text-3xl sm:text-4xl font-bold text-pink-400 mb-2" role="timer" aria-live="polite">${timer}</div>
-                <div class="text-xs sm:text-sm text-gray-600">${activePlayers.length} Active Players</div>
-              </div>
-            </div>
-
-            <!-- Action Buttons -->
-            <div class="flex flex-wrap gap-2">
-              <button onclick="showTab('pairings')" id="tab-pairings" class="tab-btn bg-blue-500 text-white px-3 sm:px-4 py-2 rounded-lg font-medium hover:bg-blue-600 transition text-sm sm:text-base focus-visible" aria-label="Show pairings">
-                Pairings
-              </button>
-              <button onclick="showTab('standings')" id="tab-standings" class="tab-btn bg-gray-200 text-gray-700 px-3 sm:px-4 py-2 rounded-lg font-medium hover:bg-gray-300 transition text-sm sm:text-base focus-visible" aria-label="Show standings">
-                Standings
-              </button>
-              <button onclick="showTab('players')" id="tab-players" class="tab-btn bg-gray-200 text-gray-700 px-3 sm:px-4 py-2 rounded-lg font-medium hover:bg-gray-300 transition text-sm sm:text-base focus-visible" aria-label="Show players">
-                Players
-              </button>
-              <button onclick="showTab('analytics')" id="tab-analytics" class="tab-btn bg-gray-200 text-gray-700 px-3 sm:px-4 py-2 rounded-lg font-medium hover:bg-gray-300 transition text-sm sm:text-base focus-visible" aria-label="Show analytics">
-                Analytics
-              </button>
-              <button onclick="undo()" ${state.historyIndex <= 0 ? 'disabled' : ''} class="px-3 sm:px-4 py-2 rounded-lg font-medium bg-gray-200 text-gray-700 hover:bg-gray-300 transition disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base focus-visible" aria-label="Undo last action" tabindex="${state.historyIndex <= 0 ? -1 : 0}">
-                ↶ Undo
-              </button>
-              <button onclick="redo()" ${state.historyIndex >= state.history.length - 1 ? 'disabled' : ''} class="px-3 sm:px-4 py-2 rounded-lg font-medium bg-gray-200 text-gray-700 hover:bg-gray-300 transition disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base focus-visible" aria-label="Redo last action" tabindex="${state.historyIndex >= state.history.length - 1 ? -1 : 0}">
-                ↷ Redo
-              </button>
-              <button onclick="exportToCSV()" class="px-3 sm:px-4 py-2 rounded-lg font-medium bg-green-500 text-white hover:bg-green-600 transition text-sm sm:text-base focus-visible" aria-label="Export to CSV">
-                CSV
-              </button>
-              <button onclick="exportToJSON()" class="px-3 sm:px-4 py-2 rounded-lg font-medium bg-purple-500 text-white hover:bg-purple-600 transition text-sm sm:text-base focus-visible" aria-label="Export to JSON">
-                JSON
-              </button>
-              <button onclick="printMatchSlips()" class="px-3 sm:px-4 py-2 rounded-lg font-medium bg-orange-500 text-white hover:bg-orange-600 transition text-sm sm:text-base focus-visible" aria-label="Print match slips">
-                Slips
-              </button>
-              <button onclick="resetTournament()" class="px-3 sm:px-4 py-2 rounded-lg font-medium bg-red-500 text-white hover:bg-red-600 transition text-sm sm:text-base focus-visible" aria-label="Reset tournament">
-                Reset
-              </button>
-            </div>
-          </div>
-
-          <!-- Content Tabs -->
-          <div id="tab-content" role="main">
-            ${renderPairingsTab(currentPairings, allPairingsComplete)}
-          </div>
-        </div>
-      `;
-    }
-
-    function renderPairingsTab(pairings, allComplete) {
-      const canStartNextRound = state.tournamentType === 'swiss' && state.currentRound < state.totalRounds && (state.currentRound === 0 || allComplete);
-      const canStartTopCut = state.topCutSize > 0 && state.currentRound >= state.totalRounds && allComplete;
-      const isRoundRobin = state.tournamentType === 'roundrobin';
-      const canStartRR = isRoundRobin && state.currentRound === 0;
-      const canContinueRR = isRoundRobin && state.currentRound > 0 && state.currentRound < state.totalRounds && allComplete;
-
-      return `
-        <div id="pairings-content" class="fade-in">
-          ${state.currentRound === 0 ? `
-            <div class="bg-white rounded-lg shadow-md p-6 sm:p-8 text-center">
-              <h2 class="text-xl sm:text-2xl font-bold text-gray-800 mb-4">Ready to Start?</h2>
-              <p class="text-gray-600 mb-6 text-sm sm:text-base">
-                ${isRoundRobin ? 'All players will face each other once' : 'Pairings will be created based on ' + (state.seedingMethod === 'rating' ? 'player ratings' : 'random seeding')}
-              </p>
-              <button onclick="${isRoundRobin ? 'createRoundRobinSchedule()' : 'createSwissPairings()'}" class="bg-gradient-to-r from-pink-200 to-purple-200 hover:from-pink-300 hover:to-purple-300 text-gray-700 text-white font-bold py-3 px-6 sm:px-8 rounded-lg transition text-base sm:text-lg focus-visible">
-                Create ${isRoundRobin ? 'Round Robin Schedule' : 'Round 1 Pairings'}
-              </button>
-            </div>
-          ` : `
-            <div class="mb-4 sm:mb-6 no-print flex flex-wrap gap-2">
-              ${canStartNextRound ? `
-                <button onclick="createSwissPairings()" class="bg-gradient-to-r from-pink-200 to-purple-200 hover:from-pink-300 hover:to-purple-300 text-gray-700 text-white font-bold py-2 sm:py-3 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
-                  Start Round ${state.currentRound + 1}
-                </button>
-              ` : ''}
-              ${canContinueRR ? `
-                <button onclick="advanceRoundRobin()" class="bg-gradient-to-r from-pink-200 to-purple-200 hover:from-pink-300 hover:to-purple-300 text-gray-700 text-white font-bold py-2 sm:py-3 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
-                  Start Round ${state.currentRound + 1}
-                </button>
-              ` : ''}
-              ${canStartTopCut ? `
-                <button onclick="startTopCut()" class="bg-gradient-to-r from-emerald-200 to-teal-200 hover:from-emerald-300 hover:to-teal-300 text-gray-700 text-white font-bold py-2 sm:py-3 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
-                  Start Top ${state.topCutSize}
-                </button>
-              ` : ''}
-              ${!canStartNextRound && !canContinueRR && state.currentRound > 0 && !allComplete ? `
-                <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-3 sm:p-4 text-yellow-800 text-sm sm:text-base w-full" role="alert">
-                  ⚠️ Complete all match results before starting the next round
-                </div>
-              ` : ''}
-            </div>
-
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
-              ${pairings.map((pairing, index) => `
-                <div class="bg-white rounded-lg shadow-md p-3 sm:p-4 pairing-card ${pairing.completed ? 'opacity-75' : ''}" role="article" aria-label="Match ${index + 1}">
-                  <div class="flex items-center justify-between mb-2 sm:mb-3 flex-wrap gap-2">
-                    <span class="text-xs sm:text-sm font-medium text-gray-500">Table ${pairing.tableNumber || index + 1}</span>
-                    <div class="flex gap-1 sm:gap-2">
-                      ${pairing.rematch ? '<span class="text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded">Rematch</span>' : ''}
-                      ${pairing.completed ? '<span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Complete</span>' : ''}
+    <div id="app">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-content">
+                <div class="timer-header" id="timer-header" style="display: none;">
+                    <div class="timer-display-header">
+                        <span id="timer-display-header">50:00</span>
                     </div>
-                  </div>
-
-                  ${pairing.isBye ? `
-                    <div class="text-center py-3 sm:py-4">
-                      <p class="font-semibold text-base sm:text-lg">${pairing.player1.name}</p>
-                      <p class="text-gray-500 text-xs sm:text-sm mt-2">Bye (Automatic Win)</p>
+                    <div class="timer-controls-header">
+                        <button id="pause-timer-header-btn" class="btn-timer">Pause</button>
+                        <input type="number" id="timer-input-header" min="1" placeholder="Minutes" class="timer-input" />
+                        <button id="set-timer-header-btn" class="btn-timer">Set</button>
                     </div>
-                  ` : `
-                    <div class="space-y-2 sm:space-y-3">
-                      <div class="flex items-center justify-between">
-                        <span class="font-semibold text-sm sm:text-base truncate flex-1 mr-2">${pairing.player1.name}</span>
-                        ${pairing.completed ? `<span class="text-lg font-bold">${pairing.player1GameWins}</span>` : `
-                          <input type="number" min="0" max="99" placeholder="0"
-                            id="p1-${pairing.id}"
-                            class="w-12 sm:w-16 px-2 py-1 border rounded text-center text-sm sm:text-base focus-visible"
-                            aria-label="Game wins for ${pairing.player1.name}"
-                            ${pairing.completed ? 'disabled' : ''}>
-                        `}
-                      </div>
-
-                      <div class="flex items-center justify-between">
-                        <span class="font-semibold text-sm sm:text-base truncate flex-1 mr-2">${pairing.player2.name}</span>
-                        ${pairing.completed ? `<span class="text-lg font-bold">${pairing.player2GameWins}</span>` : `
-                          <input type="number" min="0" max="99" placeholder="0"
-                            id="p2-${pairing.id}"
-                            class="w-12 sm:w-16 px-2 py-1 border rounded text-center text-sm sm:text-base focus-visible"
-                            aria-label="Game wins for ${pairing.player2.name}"
-                            ${pairing.completed ? 'disabled' : ''}>
-                        `}
-                      </div>
-
-                      ${!pairing.completed ? `
-                        <button onclick="submitResult('${pairing.id}')"
-                          class="w-full bg-gradient-to-r from-pink-200 to-purple-200 hover:from-pink-300 hover:to-purple-300 text-gray-700 text-white font-medium py-2 px-4 rounded transition text-sm sm:text-base focus-visible">
-                          Submit Result
-                        </button>
-                      ` : ''}
+                </div>
+                <div class="header-main">
+                    <h1>Tournament Controller</h1>
+                    <div id="tournament-info" class="tournament-info" style="display: none;">
+                        <span id="tournament-name-display"></span>
+                        <span id="phase-indicator"></span>
                     </div>
-                  `}
                 </div>
-              `).join('')}
             </div>
-          `}
-        </div>
-      `;
-    }
+        </header>
 
-    function renderStandingsTab() {
-      const standings = getStandings();
-      const [winPts, drawPts, lossPts] = state.pointStructure.split('-').map(Number);
+        <!-- Tab Navigation -->
+        <nav class="tab-nav">
+            <button class="tab-button active" data-tab="setup">Setup</button>
+            <button class="tab-button" data-tab="players" id="players-tab" disabled>Players</button>
+            <button class="tab-button" data-tab="round-control" id="round-control-tab" disabled>Round Control</button>
+            <div id="rounds-nav" class="rounds-nav"></div>
+        </nav>
 
-      return `
-        <div id="standings-content" class="fade-in">
-          <div class="bg-white rounded-lg shadow-md overflow-hidden">
-            <div class="overflow-x-auto">
-              <table class="w-full" role="table" aria-label="Tournament standings">
-                <thead class="bg-gray-50 border-b">
-                  <tr>
-                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" scope="col">Rank</th>
-                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider" scope="col">Player</th>
-                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider" scope="col">Points</th>
-                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider" scope="col">W-L-D</th>
-                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider hidden sm:table-cell" scope="col">Game W-L</th>
-                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell" scope="col">OMW%</th>
-                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider hidden md:table-cell" scope="col">GW%</th>
-                    <th class="px-2 sm:px-4 py-2 sm:py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider hidden lg:table-cell" scope="col">OGW%</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-gray-200">
-                  ${standings.map((player, index) => {
-                    const points = getPlayerPoints(player);
-                    const omw = (calculateOMW(player) * 100).toFixed(1);
-                    const gwp = (calculateGWP(player) * 100).toFixed(1);
-                    const ogw = (calculateOGW(player) * 100).toFixed(1);
-                    const isTopCut = index < state.topCutSize;
+        <!-- Tab Content -->
+        <main class="tab-content">
+            <!-- Setup Tab -->
+            <div id="setup-tab" class="tab-pane active">
+                <div class="container">
+                    <h2>Tournament Setup</h2>
 
-                    return `
-                      <tr class="${isTopCut && state.topCutSize > 0 ? 'bg-green-50' : ''} ${!player.active ? 'opacity-50' : ''}">
-                        <td class="px-2 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm font-medium text-gray-900">${index + 1}</td>
-                        <td class="px-2 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-gray-900">
-                          <div class="truncate max-w-[150px] sm:max-w-none">${player.name}</div>
-                          ${!player.active ? '<span class="text-xs text-red-600">(Dropped)</span>' : ''}
-                          ${isTopCut && state.topCutSize > 0 ? '<span class="text-xs text-green-600">★ Top Cut</span>' : ''}
-                        </td>
-                        <td class="px-2 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center font-bold">${points}</td>
-                        <td class="px-2 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center">${player.wins}-${player.losses}-${player.draws}</td>
-                        <td class="px-2 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center hidden sm:table-cell">${player.gameWins}-${player.gameLosses}</td>
-                        <td class="px-2 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center hidden md:table-cell">${omw}%</td>
-                        <td class="px-2 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center hidden md:table-cell">${gwp}%</td>
-                        <td class="px-2 sm:px-4 py-2 sm:py-3 text-xs sm:text-sm text-center hidden lg:table-cell">${ogw}%</td>
-                      </tr>
-                    `;
-                  }).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function renderPlayersTab() {
-      const activePlayers = state.players.filter(p => p.active);
-      const droppedPlayers = state.players.filter(p => !p.active);
-
-      return `
-        <div id="players-content" class="fade-in">
-          <div class="bg-white rounded-lg shadow-md p-4 sm:p-6 mb-4 sm:mb-6">
-            <h2 class="text-lg sm:text-xl font-bold text-gray-800 mb-4">Add New Player</h2>
-            <div class="flex flex-col sm:flex-row gap-2">
-              <input type="text" id="newPlayerName" placeholder="Player name"
-                class="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm sm:text-base focus-visible"
-                onkeypress="if(event.key==='Enter') addPlayerFromInput()"
-                aria-label="New player name">
-              ${state.seedingMethod === 'rating' ? `
-                <input type="number" id="newPlayerRating" placeholder="Rating (1500)" value="1500"
-                  class="w-full sm:w-32 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400 text-sm sm:text-base focus-visible"
-                  aria-label="Player rating">
-              ` : ''}
-              <button onclick="addPlayerFromInput()" class="bg-gradient-to-r from-pink-200 to-purple-200 hover:from-pink-300 hover:to-purple-300 text-gray-700 text-white font-medium py-2 px-4 sm:px-6 rounded-lg transition text-sm sm:text-base focus-visible">
-                Add Player
-              </button>
-            </div>
-          </div>
-
-          <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-            <h2 class="text-lg sm:text-xl font-bold text-gray-800 mb-4">Active Players (${activePlayers.length})</h2>
-            <div class="space-y-2">
-              ${activePlayers.length === 0 ? '<p class="text-gray-500 text-sm sm:text-base">No active players</p>' : ''}
-              ${activePlayers.map(player => `
-                <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg flex-wrap gap-2">
-                  <span class="font-medium text-sm sm:text-base flex-1">${player.name}${state.seedingMethod === 'rating' ? ` (${player.rating})` : ''}</span>
-                  <div class="flex gap-2">
-                    ${state.currentRound > 0 ? `
-                      <button onclick="dropPlayer('${player.id}')" class="text-xs sm:text-sm bg-gradient-to-r from-amber-100 to-yellow-100 hover:from-amber-200 hover:to-yellow-200 text-gray-700 text-white px-3 py-1 rounded transition focus-visible">
-                        Drop
-                      </button>
-                    ` : `
-                      <button onclick="removePlayer('${player.id}')" class="text-xs sm:text-sm bg-gradient-to-r from-rose-200 to-pink-200 hover:from-rose-300 hover:to-pink-300 text-gray-700 text-white px-3 py-1 rounded transition focus-visible">
-                        Remove
-                      </button>
-                    `}
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          </div>
-
-          ${droppedPlayers.length > 0 ? `
-            <div class="bg-white rounded-lg shadow-md p-4 sm:p-6 mt-4 sm:mt-6">
-              <h2 class="text-lg sm:text-xl font-bold text-gray-800 mb-4">Dropped Players (${droppedPlayers.length})</h2>
-              <div class="space-y-2">
-                ${droppedPlayers.map(player => `
-                  <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg opacity-75 flex-wrap gap-2">
-                    <span class="font-medium text-sm sm:text-base">${player.name}</span>
-                    <button onclick="reactivatePlayer('${player.id}')" class="text-xs sm:text-sm bg-gradient-to-r from-emerald-200 to-teal-200 hover:from-emerald-300 hover:to-teal-300 text-gray-700 text-white px-3 py-1 rounded transition focus-visible">
-                      Reactivate
-                    </button>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          ` : ''}
-        </div>
-      `;
-    }
-
-    function renderAnalyticsTab() {
-      const analytics = getAnalytics();
-      const standings = getStandings();
-
-      // Match results distribution
-      const wins = state.players.reduce((sum, p) => sum + p.wins, 0);
-      const losses = state.players.reduce((sum, p) => sum + p.losses, 0);
-      const draws = state.players.reduce((sum, p) => sum + p.draws, 0);
-      const total = wins + losses + draws;
-
-      return `
-        <div id="analytics-content" class="fade-in space-y-4 sm:space-y-6">
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-              <h3 class="text-xs sm:text-sm font-medium text-gray-500 uppercase mb-2">Total Matches</h3>
-              <p class="text-2xl sm:text-3xl font-bold text-gray-800">${analytics.totalMatches}</p>
-            </div>
-
-            <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-              <h3 class="text-xs sm:text-sm font-medium text-gray-500 uppercase mb-2">Avg Games/Match</h3>
-              <p class="text-2xl sm:text-3xl font-bold text-gray-800">${analytics.avgGamesPerMatch}</p>
-            </div>
-
-            <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-              <h3 class="text-xs sm:text-sm font-medium text-gray-500 uppercase mb-2">Avg Round Time</h3>
-              <p class="text-2xl sm:text-3xl font-bold text-gray-800">${analytics.avgRoundTime} min</p>
-            </div>
-
-            <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-              <h3 class="text-xs sm:text-sm font-medium text-gray-500 uppercase mb-2">Total Players</h3>
-              <p class="text-2xl sm:text-3xl font-bold text-gray-800">${analytics.totalPlayers}</p>
-            </div>
-
-            <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-              <h3 class="text-xs sm:text-sm font-medium text-gray-500 uppercase mb-2">Active Players</h3>
-              <p class="text-2xl sm:text-3xl font-bold text-green-600">${analytics.activePlayers}</p>
-            </div>
-
-            <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-              <h3 class="text-xs sm:text-sm font-medium text-gray-500 uppercase mb-2">Dropped Players</h3>
-              <p class="text-2xl sm:text-3xl font-bold text-red-600">${analytics.droppedPlayers}</p>
-            </div>
-          </div>
-
-          <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-            <h3 class="text-base sm:text-lg font-bold text-gray-800 mb-4">Match Results Distribution</h3>
-            <div class="space-y-3">
-              <div>
-                <div class="flex justify-between text-xs sm:text-sm mb-1">
-                  <span>Wins</span>
-                  <span>${wins} (${total > 0 ? ((wins/total)*100).toFixed(1) : 0}%)</span>
-                </div>
-                <div class="w-full bg-gray-200 rounded-full h-2 sm:h-3">
-                  <div class="bg-green-500 h-2 sm:h-3 rounded-full" style="width: ${total > 0 ? (wins/total)*100 : 0}%"></div>
-                </div>
-              </div>
-
-              <div>
-                <div class="flex justify-between text-xs sm:text-sm mb-1">
-                  <span>Losses</span>
-                  <span>${losses} (${total > 0 ? ((losses/total)*100).toFixed(1) : 0}%)</span>
-                </div>
-                <div class="w-full bg-gray-200 rounded-full h-2 sm:h-3">
-                  <div class="bg-red-500 h-2 sm:h-3 rounded-full" style="width: ${total > 0 ? (losses/total)*100 : 0}%"></div>
-                </div>
-              </div>
-
-              <div>
-                <div class="flex justify-between text-xs sm:text-sm mb-1">
-                  <span>Draws</span>
-                  <span>${draws} (${total > 0 ? ((draws/total)*100).toFixed(1) : 0}%)</span>
-                </div>
-                <div class="w-full bg-gray-200 rounded-full h-2 sm:h-3">
-                  <div class="bg-yellow-500 h-2 sm:h-3 rounded-full" style="width: ${total > 0 ? (draws/total)*100 : 0}%"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-            <h3 class="text-base sm:text-lg font-bold text-gray-800 mb-4">Top Performers</h3>
-            <div class="space-y-2">
-              ${standings.slice(0, 5).map((player, index) => {
-                const points = getPlayerPoints(player);
-                const winRate = player.wins + player.losses + player.draws > 0
-                  ? ((player.wins / (player.wins + player.losses + player.draws)) * 100).toFixed(1)
-                  : 0;
-
-                return `
-                  <div class="flex items-center justify-between p-2 sm:p-3 bg-gray-50 rounded">
-                    <div class="flex items-center gap-2 sm:gap-3">
-                      <span class="text-base sm:text-lg font-bold text-gray-400">#${index + 1}</span>
-                      <div>
-                        <p class="font-medium text-sm sm:text-base">${player.name}</p>
-                        <p class="text-xs text-gray-500">${player.wins}-${player.losses}-${player.draws}</p>
-                      </div>
+                    <div class="form-group">
+                        <label for="tournament-name">Tournament Name</label>
+                        <input type="text" id="tournament-name" placeholder="Enter tournament name..." />
                     </div>
-                    <div class="text-right">
-                      <p class="font-bold text-sm sm:text-base">${points} pts</p>
-                      <p class="text-xs text-gray-500">${winRate}% WR</p>
+
+                    <div class="phases-section">
+                        <div class="section-header">
+                            <h3>Phases</h3>
+                            <button id="add-phase-btn" class="btn btn-secondary">+ Add Phase</button>
+                        </div>
+                        <div id="phases-list"></div>
                     </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
 
-          ${state.roundTimes.length > 0 ? `
-            <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-              <h3 class="text-base sm:text-lg font-bold text-gray-800 mb-4">Round Duration History</h3>
-              <div class="space-y-2">
-                ${state.roundTimes.map((round, index) => {
-                  const duration = round.end ? ((round.end - round.start) / 60000).toFixed(1) : 'In Progress';
-                  return `
-                    <div class="flex justify-between p-2 sm:p-3 bg-gray-50 rounded text-xs sm:text-sm">
-                      <span>Round ${index + 1}</span>
-                      <span class="font-medium">${duration}${round.end ? ' min' : ''}</span>
+                    <div class="actions">
+                        <button id="launch-tournament-btn" class="btn btn-primary">Launch Tournament</button>
+                        <button id="add-round-btn" class="btn btn-secondary" style="display: none;">Add Round to Phase</button>
+                        <button id="finish-phase-early-btn" class="btn btn-secondary" style="display: none;">Finish Phase Early</button>
+                        <button id="next-phase-btn" class="btn btn-secondary" style="display: none;">Start Next Phase</button>
+                        <button id="restart-tournament-btn" class="btn btn-danger" style="display: none;">Restart Tournament</button>
                     </div>
-                  `;
-                }).join('')}
-              </div>
+                </div>
             </div>
-          ` : ''}
-        </div>
-      `;
-    }
 
-    function renderTopCutView() {
-      if (!state.topCutBracket) return '';
+            <!-- Players Tab -->
+            <div id="players-tab-content" class="tab-pane">
+                <div class="container">
+                    <h2>Players</h2>
 
-      const roundNames = ['Finals', 'Semi-Finals', 'Quarter-Finals', 'Round of 16'];
-      const totalRounds = state.topCutBracket.rounds.length;
+                    <div class="form-group">
+                        <label for="player-name">Add Single Player</label>
+                        <div class="add-player-form">
+                            <input type="text" id="player-name" placeholder="Player name..." />
+                            <div class="table-lock-controls">
+                                <label>
+                                    <input type="checkbox" id="lock-table-checkbox" />
+                                    Lock to table
+                                </label>
+                                <input type="number" id="locked-table-number" min="1" placeholder="Table #" disabled />
+                            </div>
+                            <button id="add-player-btn" class="btn btn-primary">Add Player</button>
+                        </div>
+                    </div>
 
-      return `
-        <div class="container mx-auto px-2 sm:px-4 py-4 sm:py-6 max-w-7xl">
-          <div class="bg-white rounded-lg shadow-md p-4 sm:p-6 mb-4 sm:mb-6">
-            <h1 class="text-2xl sm:text-3xl font-bold text-gray-800 mb-2">Top ${state.topCutSize} - Single Elimination</h1>
-            <p class="text-gray-600 text-sm sm:text-base">${state.tournamentName || 'Tournament'}</p>
+                    <div class="form-group">
+                        <label for="batch-players">Batch Add Players</label>
+                        <p style="font-size: 0.9rem; color: #6c757d; margin-bottom: 0.5rem;">
+                            Enter multiple player names separated by commas or tabs (one per line also works)
+                        </p>
+                        <textarea id="batch-players" rows="4" placeholder="Alice, Bob, Charlie&#10;or&#10;Alice&#10;Bob&#10;Charlie" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem; font-family: inherit;"></textarea>
+                        <button id="batch-add-players-btn" class="btn btn-secondary" style="margin-top: 0.5rem;">Add All Players</button>
+                    </div>
 
-            <div class="flex flex-wrap gap-2 mt-4">
-              <button onclick="backToSwiss()" class="bg-gradient-to-r from-purple-100 to-blue-100 hover:from-purple-200 hover:to-blue-200 text-gray-700 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
-                ← Back to Swiss
-              </button>
-              <button onclick="exportToCSV()" class="bg-gradient-to-r from-emerald-200 to-teal-200 hover:from-emerald-300 hover:to-teal-300 text-gray-700 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
-                Export Results
-              </button>
-              <button onclick="resetTournament()" class="bg-gradient-to-r from-rose-200 to-pink-200 hover:from-rose-300 hover:to-pink-300 text-gray-700 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
-                Reset Tournament
-              </button>
+                    <div class="players-section">
+                        <h3>Active Players (<span id="active-players-count">0</span>)</h3>
+                        <div id="active-players-list" class="players-list"></div>
+                        <div style="margin-top: 1rem;">
+                            <button id="make-round-one-btn" class="btn btn-primary" style="display: none;">Make Round 1</button>
+                        </div>
+                    </div>
+
+                    <div class="players-section">
+                        <h3>Dropped Players</h3>
+                        <div id="dropped-players-list" class="players-list"></div>
+                    </div>
+                </div>
             </div>
-          </div>
 
-          <div class="space-y-6 sm:space-y-8">
-            ${state.topCutBracket.rounds.map((round, roundIndex) => {
-              const reversedIndex = totalRounds - roundIndex - 1;
-              const roundName = roundNames[reversedIndex] || `Round ${roundIndex + 1}`;
+            <!-- Round Control Tab -->
+            <div id="round-control-tab-content" class="tab-pane">
+                <div class="container">
+                    <h2>Round Control</h2>
 
-              return `
-                <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-                  <h2 class="text-xl sm:text-2xl font-bold text-gray-800 mb-4">${roundName}</h2>
-                  <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
-                    ${round.map((match, matchIndex) => `
-                      <div class="border-2 ${match.winner ? 'border-green-500' : 'border-gray-200'} rounded-lg p-3 sm:p-4">
-                        <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-                          <span class="text-xs sm:text-sm font-medium text-gray-500">Match ${matchIndex + 1}</span>
-                          ${match.winner ? '<span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Complete</span>' : ''}
+                    <!-- Tournament Notes Section -->
+                    <div class="form-group" style="margin-bottom: 2rem;">
+                        <label for="tournament-notes">Tournament Notes</label>
+                        <p style="font-size: 0.9rem; color: #6c757d; margin-bottom: 0.5rem;">
+                            Use this space to track important information during the tournament
+                        </p>
+                        <textarea id="tournament-notes" rows="4" placeholder="Add notes here...&#10;&#10;Example:&#10;- Player X needs to leave early&#10;- Table 5 has a wobbly leg&#10;- Next round starts at 2:30 PM" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem; font-family: inherit;"></textarea>
+                    </div>
+
+                    <!-- Tournament Status -->
+                    <div style="padding: 1.5rem; background: var(--surface-colour); border-radius: 12px; margin-bottom: 2rem;">
+                        <h3 style="margin-top: 0;">Tournament Status</h3>
+                        <div id="tournament-status-info" style="color: var(--text-light);">
+                            <p>Use this area to manage your tournament. Select rounds from the navigation above to view pairings and enter results.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results Tab -->
+            <div id="results-tab-content" class="tab-pane">
+                <div class="container">
+                    <h2>Round <span id="results-round-number">1</span> Results</h2>
+
+                    <!-- Timer -->
+                    <div class="timer-section">
+                        <div class="timer-display">
+                            <span id="timer-display">50:00</span>
+                        </div>
+                        <div class="timer-controls">
+                            <button id="pause-timer-btn" class="btn btn-secondary">Pause</button>
+                            <button id="adjust-timer-minus-btn" class="btn btn-small">-5 min</button>
+                            <button id="adjust-timer-plus-btn" class="btn btn-small">+5 min</button>
+                            <input type="number" id="custom-timer-input" min="1" placeholder="Custom (min)" />
+                            <button id="set-custom-timer-btn" class="btn btn-small">Set</button>
+                        </div>
+                    </div>
+
+                    <!-- Edit Pairings Section -->
+                    <div class="actions" style="margin-bottom: 1rem;">
+                        <button id="toggle-edit-pairings-btn" class="btn btn-secondary">Edit Pairings</button>
+                    </div>
+                    <div id="edit-pairings-section" style="display: none; margin-bottom: 2rem;">
+                        <div class="preview-info">
+                            <p>Drag players to rearrange pairings. Results for affected pairings will be cleared.</p>
+                        </div>
+                        <div id="active-pairings-list" class="pairings-list"></div>
+                    </div>
+
+                    <!-- Results Entry -->
+                    <div id="results-list" class="results-list"></div>
+
+                    <div class="actions">
+                        <button id="end-round-btn" class="btn btn-primary" disabled>End Round</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Standings Tab -->
+            <div id="standings-tab-content" class="tab-pane">
+                <div class="container">
+                    <h2>Standings</h2>
+                    <div class="actions" style="margin-bottom: 1rem;">
+                        <button id="edit-past-results-btn" class="btn btn-secondary" style="display: none;">Edit Past Results</button>
+                        <button id="export-standings-csv-btn" class="btn btn-secondary" style="display: none;">Export as CSV</button>
+                    </div>
+                    <div id="standings-table-container"></div>
+                </div>
+            </div>
+
+            <!-- Round Detail Tab (Template - will be cloned) -->
+            <div id="round-detail-template" class="tab-pane" style="display: none;">
+                <div class="container">
+                    <h2>Phase <span class="round-number-display"></span></h2>
+
+                    <!-- Round Sub-Navigation -->
+                    <nav class="round-sub-nav" style="margin-bottom: 2rem; display: flex; gap: 1rem; border-bottom: 2px solid var(--border-colour); padding-bottom: 1rem;">
+                        <button class="round-sub-tab active" data-subtab="pairings">Pairings</button>
+                        <button class="round-sub-tab" data-subtab="results" style="display: none;">Results</button>
+                        <button class="round-sub-tab" data-subtab="standings">Standings</button>
+                        <button class="round-sub-tab" data-subtab="tv-display">TV Display</button>
+                    </nav>
+
+                    <!-- Pairings Sub-tab -->
+                    <div class="round-subtab-content round-pairings-view active">
+                        <!-- Pairing Generation Area (shown before pairings are generated) -->
+                        <div class="round-pairing-generate-section">
+                            <div style="padding: 1.5rem; background: var(--surface-colour); border-radius: 12px; margin-bottom: 2rem;">
+                                <h3 style="margin-top: 0;">Generate Pairings</h3>
+                                <button class="generate-round-pairings-btn btn btn-primary">Generate Pairings</button>
+                            </div>
+                            <!-- Player List -->
+                            <div class="round-players-preview">
+                                <h4>Active Players</h4>
+                                <div class="round-players-list"></div>
+                            </div>
                         </div>
 
-                        <div class="space-y-2 sm:space-y-3">
-                          <div class="flex items-center justify-between ${match.winner && match.winner.id === match.player1.id ? 'bg-green-50 px-2 py-1 rounded' : ''}">
-                            <span class="font-semibold text-sm sm:text-base truncate flex-1 mr-2">${match.player1.name}</span>
-                            ${match.winner ? `<span class="text-lg font-bold">${match.player1GameWins}</span>` : `
-                              <input type="number" min="0" max="99" placeholder="0"
-                                id="tc-p1-${match.id}"
-                                class="w-12 sm:w-16 px-2 py-1 border rounded text-center text-sm sm:text-base focus-visible">
-                            `}
-                          </div>
-
-                          <div class="flex items-center justify-between ${match.winner && match.winner.id === match.player2.id ? 'bg-green-50 px-2 py-1 rounded' : ''}">
-                            <span class="font-semibold text-sm sm:text-base truncate flex-1 mr-2">${match.player2.name}</span>
-                            ${match.winner ? `<span class="text-lg font-bold">${match.player2GameWins}</span>` : `
-                              <input type="number" min="0" max="99" placeholder="0"
-                                id="tc-p2-${match.id}"
-                                class="w-12 sm:w-16 px-2 py-1 border rounded text-center text-sm sm:text-base focus-visible">
-                            `}
-                          </div>
-
-                          ${!match.winner ? `
-                            <button onclick="submitTopCutResultHandler('${match.id}', ${roundIndex})"
-                              class="w-full bg-gradient-to-r from-pink-200 to-purple-200 hover:from-pink-300 hover:to-purple-300 text-gray-700 text-white font-medium py-2 px-4 rounded transition text-sm sm:text-base focus-visible">
-                              Submit Result
-                            </button>
-                          ` : ''}
+                        <!-- Pairing Preview Area (shown during preview) -->
+                        <div class="round-pairing-preview-section" style="display: none;">
+                            <div class="preview-info">
+                                <p><strong>Preview Mode</strong> - Drag to rearrange, click lock icons to prevent regeneration</p>
+                                <p style="font-size: 0.9rem; margin-top: 0.5rem; color: var(--text-light);">Added new players? Click "Regenerate Unlocked Pairings" to include them.</p>
+                            </div>
+                            <div class="round-pairing-warnings warnings"></div>
+                            <div class="round-pairings-preview-list pairings-list"></div>
+                            <div class="actions">
+                                <button class="regenerate-round-pairings-btn btn btn-secondary">Regenerate Unlocked Pairings</button>
+                                <button class="confirm-round-pairings-btn btn btn-primary">Confirm & Start Round</button>
+                            </div>
                         </div>
-                      </div>
-                    `).join('')}
-                  </div>
+
+                        <!-- Confirmed Pairings (shown after round starts) -->
+                        <div class="round-pairings-list"></div>
+                    </div>
+
+                    <!-- Results Sub-tab -->
+                    <div class="round-subtab-content round-results-view">
+                        <div class="round-results-container"></div>
+                    </div>
+
+                    <!-- Standings Sub-tab -->
+                    <div class="round-subtab-content round-standings-view">
+                        <div class="round-standings-container"></div>
+                    </div>
+
+                    <!-- TV Display Sub-tab -->
+                    <div class="round-subtab-content round-tv-display-view">
+                        <div style="margin-bottom: 1rem; padding: 1rem; background: var(--surface-colour); border-radius: 8px;">
+                            <p><strong>TV Display Mode:</strong> This view is optimized for casting to a TV or projector so players can see their pairings.</p>
+                            <button class="open-fullscreen-btn btn btn-primary">Open in Fullscreen</button>
+                        </div>
+                        <div class="tv-pairings-display">
+                            <div class="tv-header">
+                                <h1 class="tv-tournament-name"></h1>
+                                <h2 class="tv-round-title"><span class="tv-round-number"></span> Pairings</h2>
+                            </div>
+                            <div class="tv-pairings-grid"></div>
+                        </div>
+                    </div>
                 </div>
-              `;
-            }).join('')}
-          </div>
-
-          ${state.topCutBracket.rounds[state.topCutBracket.rounds.length - 1].every(m => m.winner) &&
-            state.topCutBracket.rounds[state.topCutBracket.rounds.length - 1].length === 1 ? `
-            <div class="bg-gradient-to-r from-yellow-400 to-yellow-600 rounded-lg shadow-lg p-6 sm:p-8 text-center mt-6 sm:mt-8">
-              <h2 class="text-3xl sm:text-4xl font-bold text-white mb-4">🏆 Tournament Champion! 🏆</h2>
-              <p class="text-xl sm:text-2xl text-white font-semibold">
-                ${state.topCutBracket.rounds[state.topCutBracket.rounds.length - 1][0].winner.name}
-              </p>
             </div>
-          ` : ''}
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div id="modal-overlay" class="modal-overlay" style="display: none;">
+        <!-- Late Join Modal -->
+        <div id="late-join-modal" class="modal" style="display: none;">
+            <h3>Add Player Mid-Tournament</h3>
+            <p>When should <strong id="late-join-player-name"></strong> join?</p>
+            <div class="radio-group" id="late-join-options">
+                <label>
+                    <input type="radio" name="late-join-option" value="current" checked />
+                    Join current round (will receive bye)
+                </label>
+                <label>
+                    <input type="radio" name="late-join-option" value="next" />
+                    Wait until next round
+                </label>
+                <!-- Dynamic option for pairing with existing bye player will be inserted here -->
+            </div>
+            <div class="modal-actions">
+                <button id="confirm-late-join-btn" class="btn btn-primary">Confirm</button>
+                <button id="cancel-late-join-btn" class="btn btn-secondary">Cancel</button>
+            </div>
         </div>
-      `;
-    }
 
-    function renderDoubleElimView() {
-      if (!state.doubleElimBracket) return '';
-
-      return `
-        <div class="container mx-auto px-2 sm:px-4 py-4 sm:py-6 max-w-7xl">
-          <div class="bg-white rounded-lg shadow-md p-4 sm:p-6 mb-4 sm:mb-6">
-            <h1 class="text-2xl sm:text-3xl font-bold text-gray-800 mb-2">Double Elimination</h1>
-            <p class="text-gray-600 text-sm sm:text-base">${state.tournamentName || 'Tournament'}</p>
-
-            <div class="flex flex-wrap gap-2 mt-4">
-              <button onclick="exportToCSV()" class="bg-gradient-to-r from-emerald-200 to-teal-200 hover:from-emerald-300 hover:to-teal-300 text-gray-700 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
-                Export Results
-              </button>
-              <button onclick="resetTournament()" class="bg-gradient-to-r from-rose-200 to-pink-200 hover:from-rose-300 hover:to-pink-300 text-gray-700 text-white px-3 sm:px-4 py-2 rounded-lg font-medium transition text-sm sm:text-base focus-visible">
-                Reset Tournament
-              </button>
+        <!-- Edit Player Modal -->
+        <div id="edit-player-modal" class="modal" style="display: none;">
+            <h3>Edit Player</h3>
+            <div class="form-group">
+                <label for="edit-player-name">Player Name</label>
+                <input type="text" id="edit-player-name" placeholder="Player name..." />
             </div>
-          </div>
-
-          <div class="space-y-6 sm:space-y-8">
-            ${state.doubleElimBracket.winners.map((round, roundIndex) => `
-              <div class="bg-white rounded-lg shadow-md p-4 sm:p-6">
-                <h2 class="text-xl sm:text-2xl font-bold text-gray-800 mb-4">Winners Round ${roundIndex + 1}</h2>
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
-                  ${round.map((match, matchIndex) => renderDoubleElimMatch(match, matchIndex, roundIndex, 'winners')).join('')}
+            <div class="form-group">
+                <label>Table Lock</label>
+                <div class="table-lock-controls">
+                    <label>
+                        <input type="checkbox" id="edit-lock-table-checkbox" />
+                        Lock to table
+                    </label>
+                    <input type="number" id="edit-locked-table-number" min="1" placeholder="Table #" disabled />
                 </div>
-              </div>
-            `).join('')}
+            </div>
+            <div class="modal-actions">
+                <button id="save-player-edit-btn" class="btn btn-primary">Save Changes</button>
+                <button id="cancel-player-edit-btn" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
 
-            ${state.doubleElimBracket.losers.length > 0 ? `
-              ${state.doubleElimBracket.losers.map((round, roundIndex) => `
-                <div class="bg-white rounded-lg shadow-md p-4 sm:p-6 border-2 border-red-200">
-                  <h2 class="text-xl sm:text-2xl font-bold text-gray-800 mb-4">Losers Round ${roundIndex + 1}</h2>
-                  <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
-                    ${round.map((match, matchIndex) => renderDoubleElimMatch(match, matchIndex, roundIndex, 'losers')).join('')}
-                  </div>
+        <!-- Confirm Modal -->
+        <div id="confirm-modal" class="modal" style="display: none;">
+            <h3 id="confirm-modal-title">Confirm Action</h3>
+            <p id="confirm-modal-message"></p>
+            <div class="modal-actions">
+                <button id="confirm-modal-yes-btn" class="btn btn-danger">Yes</button>
+                <button id="confirm-modal-no-btn" class="btn btn-secondary">No</button>
+            </div>
+        </div>
+
+        <!-- Recovery Modal -->
+        <div id="recovery-modal" class="modal" style="display: none;">
+            <h3>Continue Previous Tournament?</h3>
+            <p>A tournament was found in progress. Would you like to continue?</p>
+            <div class="modal-actions">
+                <button id="continue-tournament-btn" class="btn btn-primary">Continue</button>
+                <button id="start-new-tournament-btn" class="btn btn-secondary">Start New</button>
+            </div>
+        </div>
+
+        <!-- Next Phase Modal -->
+        <div id="next-phase-modal" class="modal" style="display: none;">
+            <h3>Start Next Phase</h3>
+            <div class="form-group">
+                <label>Select Players</label>
+                <div class="radio-group">
+                    <label>
+                        <input type="radio" name="next-phase-players" value="all" checked />
+                        All active players
+                    </label>
+                    <label>
+                        <input type="radio" name="next-phase-players" value="top2" />
+                        Top 2 players
+                    </label>
+                    <label>
+                        <input type="radio" name="next-phase-players" value="top4" />
+                        Top 4 players
+                    </label>
+                    <label>
+                        <input type="radio" name="next-phase-players" value="top8" />
+                        Top 8 players
+                    </label>
+                    <label>
+                        <input type="radio" name="next-phase-players" value="top16" />
+                        Top 16 players
+                    </label>
+                    <label>
+                        <input type="radio" name="next-phase-players" value="manual" />
+                        Manual selection
+                    </label>
                 </div>
-              `).join('')}
-            ` : ''}
-
-            ${state.doubleElimBracket.champion ? `
-              <div class="bg-gradient-to-r from-yellow-400 to-yellow-600 rounded-lg shadow-lg p-6 sm:p-8 text-center">
-                <h2 class="text-3xl sm:text-4xl font-bold text-white mb-4">🏆 Tournament Champion! 🏆</h2>
-                <p class="text-xl sm:text-2xl text-white font-semibold">${state.doubleElimBracket.champion.name}</p>
-              </div>
-            ` : ''}
-          </div>
+                <div id="manual-player-selection" style="display: none;"></div>
+            </div>
+            <div class="modal-actions">
+                <button id="confirm-next-phase-btn" class="btn btn-primary">Start Phase</button>
+                <button id="cancel-next-phase-btn" class="btn btn-secondary">Cancel</button>
+            </div>
         </div>
-      `;
-    }
 
-    function renderDoubleElimMatch(match, matchIndex, roundIndex, bracket) {
-      if (!match.player2) {
-        return `
-          <div class="border-2 border-gray-200 rounded-lg p-3 sm:p-4 bg-gray-50">
-            <div class="text-center">
-              <p class="font-semibold text-sm sm:text-base">${match.player1.name}</p>
-              <p class="text-xs text-gray-500 mt-2">Bye - Advances</p>
+        <!-- Edit Past Results Modal -->
+        <div id="edit-past-results-modal" class="modal" style="display: none; max-width: 800px;">
+            <h3>Edit Past Round Results</h3>
+            <div id="past-results-list" style="max-height: 400px; overflow-y: auto;"></div>
+            <div class="modal-actions">
+                <button id="close-past-results-btn" class="btn btn-secondary">Close</button>
             </div>
-          </div>
-        `;
-      }
-
-      return `
-        <div class="border-2 ${match.winner ? 'border-green-500' : 'border-gray-200'} rounded-lg p-3 sm:p-4">
-          <div class="flex items-center justify-between mb-2 flex-wrap gap-2">
-            <span class="text-xs sm:text-sm font-medium text-gray-500">Match ${matchIndex + 1}</span>
-            ${match.winner ? '<span class="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">✓ Complete</span>' : ''}
-          </div>
-
-          <div class="space-y-2 sm:space-y-3">
-            <div class="flex items-center justify-between ${match.winner && match.winner.id === match.player1.id ? 'bg-green-50 px-2 py-1 rounded' : ''}">
-              <span class="font-semibold text-sm sm:text-base truncate flex-1 mr-2">${match.player1.name}</span>
-              ${match.winner ? `<span class="text-lg font-bold">${match.player1GameWins}</span>` : `
-                <input type="number" min="0" max="99" placeholder="0"
-                  id="de-${bracket}-${roundIndex}-p1-${match.id}"
-                  class="w-12 sm:w-16 px-2 py-1 border rounded text-center text-sm sm:text-base focus-visible">
-              `}
-            </div>
-
-            <div class="flex items-center justify-between ${match.winner && match.winner.id === match.player2.id ? 'bg-green-50 px-2 py-1 rounded' : ''}">
-              <span class="font-semibold text-sm sm:text-base truncate flex-1 mr-2">${match.player2.name}</span>
-              ${match.winner ? `<span class="text-lg font-bold">${match.player2GameWins}</span>` : `
-                <input type="number" min="0" max="99" placeholder="0"
-                  id="de-${bracket}-${roundIndex}-p2-${match.id}"
-                  class="w-12 sm:w-16 px-2 py-1 border rounded text-center text-sm sm:text-base focus-visible">
-              `}
-            </div>
-
-            ${!match.winner ? `
-              <button onclick="submitDoubleElimResult('${match.id}', ${roundIndex}, '${bracket}')"
-                class="w-full bg-gradient-to-r from-pink-200 to-purple-200 hover:from-pink-300 hover:to-purple-300 text-gray-700 text-white font-medium py-2 px-4 rounded transition text-sm sm:text-base focus-visible">
-                Submit Result
-              </button>
-            ` : ''}
-          </div>
         </div>
-      `;
-    }
 
-    // Event Listeners
-    function attachMainListeners() {
-      showTab('pairings');
+        <!-- Regenerate Pairings Prompt Modal -->
+        <div id="regenerate-prompt-modal" class="modal" style="display: none;">
+            <h3>Result Updated</h3>
+            <p id="regenerate-prompt-message">The result has been updated. How would you like to proceed?</p>
+            <div class="modal-actions">
+                <button id="regenerate-future-rounds-btn" class="btn btn-primary">Regenerate Future Rounds</button>
+                <button id="update-standings-only-btn" class="btn btn-secondary">Update Standings Only</button>
+            </div>
+        </div>
+    </div>
 
-      if (state.timerEndTime) {
-        setInterval(() => {
-          const timerEl = document.querySelector('[role="timer"]');
-          if (timerEl) {
-            timerEl.textContent = updateTimer();
-          }
-        }, 1000);
-      }
-
-      // Keyboard navigation
-      document.addEventListener('keydown', handleKeyboardNavigation);
-    }
-
-    function attachTopCutListeners() {
-      document.addEventListener('keydown', handleKeyboardNavigation);
-    }
-
-    function attachDoubleElimListeners() {
-      document.addEventListener('keydown', handleKeyboardNavigation);
-    }
-
-    function handleKeyboardNavigation(e) {
-      // Ctrl+Z for undo
-      if (e.ctrlKey && e.key === 'z' && !e.shiftKey) {
-        e.preventDefault();
-        undo();
-      }
-      // Ctrl+Y or Ctrl+Shift+Z for redo
-      if ((e.ctrlKey && e.key === 'y') || (e.ctrlKey && e.shiftKey && e.key === 'z')) {
-        e.preventDefault();
-        redo();
-      }
-    }
-
-    // UI Helper Functions
-    function showTab(tabName) {
-      document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.classList.remove('bg-blue-500', 'text-white');
-        btn.classList.add('bg-gray-200', 'text-gray-700');
-        btn.setAttribute('aria-selected', 'false');
-      });
-
-      const activeBtn = document.getElementById(`tab-${tabName}`);
-      if (activeBtn) {
-        activeBtn.classList.remove('bg-gray-200', 'text-gray-700');
-        activeBtn.classList.add('bg-blue-500', 'text-white');
-        activeBtn.setAttribute('aria-selected', 'true');
-      }
-
-      const content = document.getElementById('tab-content');
-      if (tabName === 'pairings') {
-        const currentPairings = state.currentRound > 0 ? state.pairings[state.currentRound - 1] : [];
-        const allComplete = currentPairings.length > 0 && currentPairings.every(p => p.completed || p.isBye);
-        content.innerHTML = renderPairingsTab(currentPairings, allComplete);
-      } else if (tabName === 'standings') {
-        content.innerHTML = renderStandingsTab();
-      } else if (tabName === 'players') {
-        content.innerHTML = renderPlayersTab();
-      } else if (tabName === 'analytics') {
-        content.innerHTML = renderAnalyticsTab();
-      }
-    }
-
-    // Global Functions (called from HTML)
-    window.continueExisting = function() {
-      loadState();
-      render();
-    };
-
-    window.startNewTournament = function() {
-      const name = document.getElementById('tournamentName').value;
-      const type = document.getElementById('tournamentType').value;
-      const rounds = parseInt(document.getElementById('totalRounds').value);
-      const topCut = parseInt(document.getElementById('topCutSize').value);
-      const duration = parseInt(document.getElementById('roundDuration').value);
-      const matchFormat = document.getElementById('matchFormat').value;
-      const pointStructure = document.getElementById('pointStructure').value;
-      const seedingMethod = document.getElementById('seedingMethod').value;
-
-      state.tournamentName = name;
-      state.tournamentType = type;
-      state.totalRounds = rounds;
-      state.topCutSize = topCut;
-      state.roundDuration = duration;
-      state.matchFormat = matchFormat;
-      state.pointStructure = pointStructure;
-      state.seedingMethod = seedingMethod;
-
-      if (type === 'doubleelim') {
-        // Will create bracket after players are added
-        state.totalRounds = 0;
-        state.topCutSize = 0;
-      }
-
-      saveHistory();
-      saveState();
-      render();
-      showTab('players');
-    };
-
-    window.clearAndStart = function() {
-      if (confirm('This will delete all saved tournament data. Continue?')) {
-        clearState();
-        render();
-      }
-    };
-
-    window.resetTournament = function() {
-      if (confirm('Reset the entire tournament? This cannot be undone.')) {
-        clearState();
-        render();
-      }
-    };
-
-    window.addPlayerFromInput = function() {
-      const input = document.getElementById('newPlayerName');
-      const ratingInput = document.getElementById('newPlayerRating');
-      const rating = ratingInput ? parseInt(ratingInput.value) || 1500 : 1500;
-
-      if (input.value.trim()) {
-        addPlayer(input.value, rating);
-        input.value = '';
-        if (ratingInput) ratingInput.value = '1500';
-      }
-    };
-
-    window.submitResult = function(pairingId) {
-      const p1Input = document.getElementById(`p1-${pairingId}`);
-      const p2Input = document.getElementById(`p2-${pairingId}`);
-
-      const p1Score = parseInt(p1Input.value) || 0;
-      const p2Score = parseInt(p2Input.value) || 0;
-
-      if (p1Score === 0 && p2Score === 0) {
-        alert('Please enter at least one game win');
-        return;
-      }
-
-      submitMatchResult(pairingId, p1Score, p2Score);
-    };
-
-    window.submitTopCutResultHandler = function(matchId, roundIndex) {
-      const p1Input = document.getElementById(`tc-p1-${matchId}`);
-      const p2Input = document.getElementById(`tc-p2-${matchId}`);
-
-      const p1Score = parseInt(p1Input.value) || 0;
-      const p2Score = parseInt(p2Input.value) || 0;
-
-      if (p1Score === 0 && p2Score === 0) {
-        alert('Please enter at least one game win');
-        return;
-      }
-
-      if (p1Score === p2Score) {
-        alert('Top cut matches cannot end in a draw');
-        return;
-      }
-
-      submitTopCutResult(matchId, roundIndex, p1Score, p2Score);
-    };
-
-    window.submitDoubleElimResult = function(matchId, roundIndex, bracket) {
-      const p1Input = document.getElementById(`de-${bracket}-${roundIndex}-p1-${matchId}`);
-      const p2Input = document.getElementById(`de-${bracket}-${roundIndex}-p2-${matchId}`);
-
-      const p1Score = parseInt(p1Input.value) || 0;
-      const p2Score = parseInt(p2Input.value) || 0;
-
-      if (p1Score === 0 && p2Score === 0) {
-        alert('Please enter at least one game win');
-        return;
-      }
-
-      if (p1Score === p2Score) {
-        alert('Elimination matches cannot end in a draw');
-        return;
-      }
-
-      saveHistory();
-
-      const roundArray = bracket === 'winners' ? state.doubleElimBracket.winners : state.doubleElimBracket.losers;
-      const match = roundArray[roundIndex].find(m => m.id === matchId);
-
-      if (!match) return;
-
-      match.player1GameWins = p1Score;
-      match.player2GameWins = p2Score;
-      match.winner = p1Score > p2Score ? match.player1 : match.player2;
-      match.loser = p1Score > p2Score ? match.player2 : match.player1;
-
-      // Check if round complete and create next rounds
-      const winnersComplete = roundArray.every(m => m.winner);
-
-      if (winnersComplete && bracket === 'winners') {
-        // Move losers to losers bracket
-        roundArray.forEach(m => {
-          if (m.loser && !state.doubleElimBracket.losers[0]) {
-            state.doubleElimBracket.losers[0] = [];
-          }
-          // Logic for losers bracket creation would go here
-        });
-
-        // Create next winners round if not finals
-        const winners = roundArray.map(m => m.winner);
-        if (winners.length > 1) {
-          const nextRound = [];
-          for (let i = 0; i < winners.length; i += 2) {
-            if (i + 1 < winners.length) {
-              nextRound.push({
-                id: generateId(),
-                player1: winners[i],
-                player2: winners[i + 1],
-                winner: null,
-                loser: null,
-                player1GameWins: 0,
-                player2GameWins: 0
-              });
-            }
-          }
-          state.doubleElimBracket.winners.push(nextRound);
-        } else if (winners.length === 1 && state.doubleElimBracket.losers.length > 0) {
-          // Finals between winners and losers bracket winners
-          const losersWinner = state.doubleElimBracket.losers[state.doubleElimBracket.losers.length - 1][0].winner;
-          if (losersWinner) {
-            state.doubleElimBracket.champion = winners[0]; // Simplified
-          }
-        } else {
-          state.doubleElimBracket.champion = winners[0];
-        }
-      }
-
-      saveState();
-      render();
-    };
-
-    window.advanceRoundRobin = function() {
-      if (state.currentRound >= state.totalRounds) {
-        alert('All rounds complete!');
-        return;
-      }
-
-      state.currentRound++;
-      state.timerEndTime = Date.now() + (state.roundDuration * 60 * 1000);
-
-      saveState();
-      render();
-    };
-
-    window.backToSwiss = function() {
-      if (confirm('Return to Swiss rounds view?')) {
-        state.topCutStarted = false;
-        saveState();
-        render();
-      }
-    };
-
-    // Initialize
-    document.addEventListener('DOMContentLoaded', () => {
-      const hasSaved = loadState();
-      render();
-
-      // Register service worker for PWA
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./service-worker.js')
-          .then(reg => console.log('Service Worker registered', reg))
-          .catch(err => console.log('Service Worker registration failed', err));
-      }
-    });
-
-    // Auto-save every 30 seconds
-    setInterval(() => {
-      if (state.players.length > 0) {
-        saveState();
-      }
-    }, 30000);
-
-    // Save before unload
-    window.addEventListener('beforeunload', () => {
-      if (state.players.length > 0) {
-        saveState();
-      }
-    });
-  </script>
+    <!-- Scripts -->
+    <script src="models.js"></script>
+    <script src="storage.js"></script>
+    <script src="pairings.js"></script>
+    <script src="ui.js"></script>
+    <script src="app.js"></script>
 </body>
 </html>
