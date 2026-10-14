@@ -34,7 +34,7 @@ class Tournament {
 
 // Phase Model
 class Phase {
-    constructor(name, type, format, numberOfRounds, eliminationType = 'single', playerSelection = 'all') {
+    constructor(name, type, format, numberOfRounds, eliminationType = 'single', playerSelection = 'all', podConfig = null, roundTimerDuration = 50) {
         this.id = generateId();
         this.name = name;
         this.type = type; // 'swiss', 'roundrobin', 'elimination'
@@ -46,6 +46,32 @@ class Phase {
         this.players = [];
         this.standings = [];
         this.playerSelection = playerSelection; // 'all', 'top2', 'top4', 'top6', 'top8', 'top16', 'manual'
+        this.roundTimerDuration = roundTimerDuration; // Default timer duration in minutes
+
+        // Pod configuration for multiplayer tournaments
+        this.podConfig = podConfig || {
+            minSize: 3,
+            maxSize: 5,
+            preferredSize: 4,
+            pointsPerPlacement: {
+                1: 3,  // 1st place
+                2: 1,  // 2nd place
+                3: 1,  // 3rd place
+                4: 0,  // 4th place
+                5: 0,  // 5th place (if using larger pods)
+                6: 0,
+                7: 0,
+                8: 0,
+                9: 0,
+                10: 0
+            }
+        };
+
+        // Player groups - players who should always be in the same pod
+        this.playerGroups = []; // Array of { id: string, name: string, playerIds: [] }
+
+        // Skill categories - custom skill levels for players
+        this.skillCategories = []; // Array of { id: string, name: string, color: string }
     }
 
     addPlayer(player) {
@@ -89,6 +115,14 @@ class Phase {
         }
     }
 
+    isComplete() {
+        const round = this.getCurrentRound();
+        if (!round || round.status !== 'completed') return false;
+        return this.type === 'elimination'
+            ? TournamentRules.contenders(this).length <= 1
+            : this.currentRound >= this.numberOfRounds;
+    }
+
     startNextRound() {
         const round = new Round(this.currentRound + 1);
         this.rounds.push(round);
@@ -101,45 +135,59 @@ class Phase {
     }
 
     updateStandings() {
+        ResultService.rebuild(this);
         // Calculate standings with tiebreakers
         const standings = this.players.map(player => {
             const stats = player.stats;
             const matchesPlayed = stats.matchWins + stats.matchLosses + stats.matchDraws;
-            const gamesPlayed = stats.gameWins + stats.gameLosses;
+            const gamesPlayed = stats.gameWins + stats.gameLosses + (stats.gameDraws || 0);
 
             // Calculate match points (WotC standard: Win=3, Draw=1, Loss=0)
             const matchPoints = (stats.matchWins * 3) + (stats.matchDraws * 1);
 
             return {
                 player: player,
-                matchPoints: matchPoints, // Primary standings metric
+                matchPoints: matchPoints,
+                points: stats.points || 0, // For multiplayer placement scoring
+                battlePoints: stats.battlePoints || 0, // For Warhammer tiebreaker
                 matchWins: stats.matchWins,
                 matchLosses: stats.matchLosses,
                 matchDraws: stats.matchDraws,
                 gameWins: stats.gameWins,
                 gameLosses: stats.gameLosses,
-                matchWinPercentage: matchesPlayed > 0 ? (stats.matchWins + stats.matchDraws * 0.5) / matchesPlayed : 0,
-                gameWinPercentage: gamesPlayed > 0 ? stats.gameWins / gamesPlayed : 0,
+                matchWinPercentage: matchesPlayed > 0 ? (stats.matchWins * 3 + stats.matchDraws) / (3 * matchesPlayed) : 0,
+                gameWinPercentage: gamesPlayed > 0 ? (3 * stats.gameWins + (stats.gameDraws || 0)) / (3 * gamesPlayed) : 0,
                 opponentMatchWinPercentage: this.calculateOMWP(player),
                 opponentGameWinPercentage: this.calculateOGWP(player)
             };
         });
 
-        // Sort by tiebreakers (WotC standard)
+        // Sort by tiebreakers - prioritize points for multiplayer
         standings.sort((a, b) => {
-            // 1. Match points (most important)
-            if (a.matchPoints !== b.matchPoints) {
-                return b.matchPoints - a.matchPoints;
+            if (this.type === 'elimination') {
+                const rank = TournamentRules.compareElimination(this, a.player, b.player);
+                if (rank) return rank;
             }
-            // 2. Opponent match win percentage
+            if (a.points !== b.points) return b.points - a.points;
+            // 1b. Battle points (for Warhammer tiebreaker) - only if either player has battle points
+            if (a.battlePoints > 0 || b.battlePoints > 0) {
+                if (a.battlePoints !== b.battlePoints) {
+                    return b.battlePoints - a.battlePoints;
+                }
+            }
+            // 2. Match wins (secondary)
+            if (a.matchWins !== b.matchWins) {
+                return b.matchWins - a.matchWins;
+            }
+            // 3. Opponent match win percentage
             if (Math.abs(a.opponentMatchWinPercentage - b.opponentMatchWinPercentage) > 0.001) {
                 return b.opponentMatchWinPercentage - a.opponentMatchWinPercentage;
             }
-            // 3. Game win percentage
+            // 4. Game win percentage (not as relevant for multiplayer)
             if (Math.abs(a.gameWinPercentage - b.gameWinPercentage) > 0.001) {
                 return b.gameWinPercentage - a.gameWinPercentage;
             }
-            // 4. Opponent game win percentage
+            // 5. Opponent game win percentage
             return b.opponentGameWinPercentage - a.opponentGameWinPercentage;
         });
 
@@ -155,7 +203,7 @@ class Phase {
         const totalOMWP = opponents.reduce((sum, opp) => {
             const stats = opp.stats;
             const matchesPlayed = stats.matchWins + stats.matchLosses + stats.matchDraws;
-            const mwp = matchesPlayed > 0 ? (stats.matchWins + stats.matchDraws * 0.5) / matchesPlayed : 0;
+            const mwp = matchesPlayed > 0 ? (stats.matchWins * 3 + stats.matchDraws) / (3 * matchesPlayed) : 0;
             // Minimum 33% for OMW calculation
             return sum + Math.max(mwp, 0.33);
         }, 0);
@@ -187,15 +235,34 @@ class Phase {
             if (round.status === 'completed') {
                 round.pairings.forEach(pairing => {
                     if (pairing.result.confirmed) {
-                        if (pairing.player1?.id === player.id && pairing.player2) {
-                            if (!opponentIds.has(pairing.player2.id)) {
-                                opponents.push(pairing.player2);
-                                opponentIds.add(pairing.player2.id);
-                            }
-                        } else if (pairing.player2?.id === player.id && pairing.player1) {
-                            if (!opponentIds.has(pairing.player1.id)) {
-                                opponents.push(pairing.player1);
-                                opponentIds.add(pairing.player1.id);
+                        // Check if this pairing/pod includes the player
+                        const isInPairing = pairing.players?.some(p => p.id === player.id) ||
+                                          pairing.player1?.id === player.id ||
+                                          pairing.player2?.id === player.id;
+
+                        if (isInPairing) {
+                            // Add all other players in this pod as opponents
+                            if (pairing.players) {
+                                // Multiplayer pod format
+                                pairing.players.forEach(p => {
+                                    if (p.id !== player.id && !opponentIds.has(p.id)) {
+                                        opponents.push(p);
+                                        opponentIds.add(p.id);
+                                    }
+                                });
+                            } else {
+                                // 1v1 pairing format
+                                if (pairing.player1?.id === player.id && pairing.player2) {
+                                    if (!opponentIds.has(pairing.player2.id)) {
+                                        opponents.push(pairing.player2);
+                                        opponentIds.add(pairing.player2.id);
+                                    }
+                                } else if (pairing.player2?.id === player.id && pairing.player1) {
+                                    if (!opponentIds.has(pairing.player1.id)) {
+                                        opponents.push(pairing.player1);
+                                        opponentIds.add(pairing.player1.id);
+                                    }
+                                }
                             }
                         }
                     }
@@ -205,35 +272,105 @@ class Phase {
 
         return opponents;
     }
+
+    // Player group management
+    addPlayerGroup(name, playerIds) {
+        const group = {
+            id: generateId(),
+            name: name,
+            playerIds: playerIds
+        };
+        this.playerGroups.push(group);
+        return group;
+    }
+
+    removePlayerGroup(groupId) {
+        this.playerGroups = this.playerGroups.filter(g => g.id !== groupId);
+    }
+
+    getPlayerGroup(playerId) {
+        // Returns the group this player belongs to, or null
+        return this.playerGroups.find(g => g.playerIds.includes(playerId));
+    }
+
+    updatePlayerGroup(groupId, name, playerIds) {
+        const group = this.playerGroups.find(g => g.id === groupId);
+        if (group) {
+            group.name = name;
+            group.playerIds = playerIds;
+        }
+    }
+
+    // Skill category management
+    addSkillCategory(name, color) {
+        const category = {
+            id: generateId(),
+            name: name,
+            color: color || '#6b7280'
+        };
+        this.skillCategories.push(category);
+        return category;
+    }
+
+    removeSkillCategory(categoryId) {
+        // Remove category
+        this.skillCategories = this.skillCategories.filter(c => c.id !== categoryId);
+
+        // Clear this category from any players who have it
+        this.players.forEach(player => {
+            if (player.skillCategory === categoryId) {
+                player.skillCategory = null;
+            }
+        });
+    }
+
+    getSkillCategory(categoryId) {
+        return this.skillCategories.find(c => c.id === categoryId);
+    }
+
+    updateSkillCategory(categoryId, name, color) {
+        const category = this.skillCategories.find(c => c.id === categoryId);
+        if (category) {
+            category.name = name;
+            category.color = color;
+        }
+    }
 }
 
 // Player Model
 class Player {
-    constructor(name, lockedTable = null) {
+    constructor(name, lockedTable = null, skillCategory = null) {
         this.id = generateId();
         this.name = name;
         this.lockedTable = lockedTable;
+        this.skillCategory = skillCategory; // 'beginner', 'intermediate', 'competitive', or null
         this.joinedRound = 1;
         this.active = true;
         this.dropped = false;
         this.droppedAfterRound = null;
         this.droppedAfterPhase = null;
+
         this.stats = {
             matchWins: 0,
             matchLosses: 0,
             matchDraws: 0,
             gameWins: 0,
-            gameLosses: 0
+            gameLosses: 0,
+            gameDraws: 0,
+            points: 0,  // For multiplayer placement scoring
+            battlePoints: 0  // For Warhammer scoring
         };
     }
 
     updateStats(result) {
-        // Update player stats based on match result
         this.stats.matchWins += result.matchWins || 0;
         this.stats.matchLosses += result.matchLosses || 0;
         this.stats.matchDraws += result.matchDraws || 0;
         this.stats.gameWins += result.gameWins || 0;
         this.stats.gameLosses += result.gameLosses || 0;
+        this.stats.gameDraws = (this.stats.gameDraws || 0) + (result.gameDraws || 0);
+        this.stats.points = (this.stats.points || 0) + (result.points || 0);
+        this.stats.battlePoints = (this.stats.battlePoints || 0) + (result.battlePoints || 0);
     }
 
     resetStats() {
@@ -242,7 +379,10 @@ class Player {
             matchLosses: 0,
             matchDraws: 0,
             gameWins: 0,
-            gameLosses: 0
+            gameLosses: 0,
+            gameDraws: 0,
+            points: 0,
+            battlePoints: 0
         };
     }
 }
@@ -270,16 +410,18 @@ class Round {
     }
 
     allResultsConfirmed() {
-        return this.pairings.every(p => p.result.confirmed);
+        return this.pairings.length > 0 && this.pairings.every(p => p.result.confirmed);
     }
 
     startTimer() {
+        this.timerState.duration = this.timerState.remaining;
         this.timerState.running = true;
         this.timerState.startedAt = Date.now();
     }
 
     pauseTimer() {
         if (this.timerState.running) {
+            this.updateTimer();
             this.timerState.running = false;
             // Remaining time is already updated by timer interval
         }
@@ -287,75 +429,79 @@ class Round {
 
     resumeTimer() {
         if (!this.timerState.running) {
+            // Update duration to match remaining time so timer continues from where it was paused
+            this.timerState.duration = this.timerState.remaining;
             this.timerState.running = true;
             this.timerState.startedAt = Date.now();
         }
     }
 
-    adjustTimer(seconds) {
-        this.timerState.duration += seconds;
-        this.timerState.remaining += seconds;
-        if (this.timerState.remaining < 0) {
-            this.timerState.remaining = 0;
+    updateTimer() {
+        if (this.timerState.running) {
+            this.timerState.remaining = this.timerState.duration -
+                Math.max(0, Math.floor((Date.now() - this.timerState.startedAt) / 1000));
         }
+        return this.timerState.remaining;
+    }
+
+    adjustTimer(seconds) {
+        this.updateTimer();
+        this.setTimer(this.timerState.remaining + seconds);
     }
 
     setTimer(seconds) {
         this.timerState.duration = seconds;
         this.timerState.remaining = seconds;
+        if (this.timerState.running) this.timerState.startedAt = Date.now();
     }
+
 }
 
-// Pairing Model
-class Pairing {
-    constructor(tableNumber, player1, player2 = null) {
+// Pod Model (for multiplayer pods)
+class Pod {
+    constructor(podNumber, players = []) {
         this.id = generateId();
-        this.tableNumber = tableNumber;
-        this.player1 = player1;
-        this.player2 = player2; // null for bye
+        this.podNumber = players.length === 1 ? null : podNumber;
+        this.players = players; // Array of 3-5 players
         this.locked = false;
         this.result = {
-            player1Games: 0,
-            player2Games: 0,
-            draws: 0,
+            placements: {}, // { playerId: placement } e.g., { "abc123": 1, "def456": 2 }
             confirmed: false
         };
     }
 
     isBye() {
-        return this.player1 === null || this.player2 === null;
+        return this.players.length === 1;
     }
 
-    confirmResult(player1Games, player2Games, draws) {
-        this.result.player1Games = player1Games;
-        this.result.player2Games = player2Games;
-        this.result.draws = draws;
-        this.result.confirmed = true;
-
-        // Update player stats
-        if (this.player1) {
-            const matchResult = this.calculateMatchResult(player1Games, player2Games, draws, true);
-            this.player1.updateStats(matchResult);
-        }
-
-        if (this.player2) {
-            const matchResult = this.calculateMatchResult(player2Games, player1Games, draws, false);
-            this.player2.updateStats(matchResult);
-        }
+    addPlayer(player) {
+        this.players.push(player);
     }
 
-    calculateMatchResult(playerGames, opponentGames, draws, isPlayer1) {
+    removePlayer(playerId) {
+        this.players = this.players.filter(p => p.id !== playerId);
+    }
+
+    confirmResult(placements, pointsPerPlacement, drawPoints = 1) {
+        this.result = { placements: { ...placements }, confirmed: true, scoringMode: 'placement',
+            pointsPerPlacement: { ...pointsPerPlacement }, drawPoints };
+    }
+
+    calculateMatchResultFromPlacement(placement, totalPlayers) {
+        // For Commander-style scoring:
+        // 1st place = win
+        // Last place = loss
+        // Middle placements = draw
+
         let matchWins = 0;
         let matchLosses = 0;
         let matchDraws = 0;
 
-        // Determine match winner based on games won
-        if (playerGames > opponentGames) {
+        if (placement === 1) {
             matchWins = 1;
-        } else if (playerGames < opponentGames) {
+        } else if (placement === totalPlayers) {
             matchLosses = 1;
         } else {
-            // Tie game
             matchDraws = 1;
         }
 
@@ -363,33 +509,23 @@ class Pairing {
             matchWins,
             matchLosses,
             matchDraws,
-            gameWins: playerGames,
-            gameLosses: opponentGames
+            gameWins: 0, // Not applicable for multiplayer
+            gameLosses: 0
         };
     }
 
-    editResult(player1Games, player2Games, draws) {
-        // Reverse previous stats
-        if (this.result.confirmed && this.player1) {
-            const prevResult = this.calculateMatchResult(this.result.player1Games, this.result.player2Games, this.result.draws, true);
-            this.player1.stats.matchWins -= prevResult.matchWins;
-            this.player1.stats.matchLosses -= prevResult.matchLosses;
-            this.player1.stats.matchDraws -= prevResult.matchDraws;
-            this.player1.stats.gameWins -= prevResult.gameWins;
-            this.player1.stats.gameLosses -= prevResult.gameLosses;
-        }
+    editResult(placements, pointsPerPlacement, drawPoints = 1) {
+        this.confirmResult(placements, pointsPerPlacement, drawPoints);
+    }
 
-        if (this.result.confirmed && this.player2) {
-            const prevResult = this.calculateMatchResult(this.result.player2Games, this.result.player1Games, this.result.draws, false);
-            this.player2.stats.matchWins -= prevResult.matchWins;
-            this.player2.stats.matchLosses -= prevResult.matchLosses;
-            this.player2.stats.matchDraws -= prevResult.matchDraws;
-            this.player2.stats.gameWins -= prevResult.gameWins;
-            this.player2.stats.gameLosses -= prevResult.gameLosses;
-        }
+}
 
-        // Apply new result
-        this.confirmResult(player1Games, player2Games, draws);
+// Keep Pairing class for backwards compatibility (optional)
+class Pairing extends Pod {
+    constructor(tableNumber, player1, player2 = null) {
+        super(tableNumber, player2 === null ? [player1] : [player1, player2]);
+        this.player1 = player1;
+        this.player2 = player2;
     }
 }
 

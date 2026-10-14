@@ -1,0 +1,10 @@
+{
+  "name": "multiplayer-tournament-controller",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/tournament.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

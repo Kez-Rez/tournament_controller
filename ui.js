@@ -8,6 +8,37 @@ class UIManager {
         this.draggedSlot = null;
     }
 
+    // Format points to remove unnecessary decimal places
+    formatPoints(points) {
+        if (typeof points !== 'number') {
+            points = parseFloat(points) || 0;
+        }
+        // If it's a whole number, show without decimals
+        // Otherwise show with up to 2 decimal places, removing trailing zeros
+        return points % 1 === 0 ? points.toString() : points.toFixed(2).replace(/\.?0+$/, '');
+    }
+
+    // Get player badges (skill category + group name)
+    getPlayerBadges(player, phase) {
+        let badges = '';
+
+        // Add skill category badge
+        if (player.skillCategory) {
+            const category = phase.getSkillCategory(player.skillCategory);
+            if (category) {
+                badges += ` <span class="badge" style="background: ${category.color}; color: white; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; margin-left: 0.3rem;">${this.escapeHtml(category.name)}</span>`;
+            }
+        }
+
+        // Add group badge
+        const playerGroup = phase.getPlayerGroup(player.id);
+        if (playerGroup) {
+            badges += ` <span class="badge" style="background: #3b82f6; color: white; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; margin-left: 0.3rem;">${this.escapeHtml(playerGroup.name)}</span>`;
+        }
+
+        return badges;
+    }
+
     // Tab Management
     switchTab(tabName) {
         // Hide all tabs
@@ -54,10 +85,22 @@ class UIManager {
         const tournamentInfo = document.getElementById('tournament-info');
         const nameDisplay = document.getElementById('tournament-name-display');
         const phaseIndicator = document.getElementById('phase-indicator');
+        const pageTitle = document.getElementById('page-title');
 
         if (tournament) {
             tournamentInfo.style.display = 'flex';
-            nameDisplay.textContent = tournament.name;
+
+            // Hide tournament name display, only show phase info
+            if (nameDisplay) {
+                nameDisplay.style.display = 'none';
+            }
+
+            // Update page title
+            const titleText = `${tournament.name} Tournament Controller`;
+            if (pageTitle) {
+                pageTitle.textContent = titleText;
+            }
+            document.title = titleText;
 
             const currentPhase = tournament.getCurrentPhase();
             if (currentPhase) {
@@ -71,6 +114,11 @@ class UIManager {
             }
         } else {
             tournamentInfo.style.display = 'none';
+            // Reset to default title
+            if (pageTitle) {
+                pageTitle.textContent = 'Tournament Controller';
+            }
+            document.title = 'Tournament Controller';
         }
     }
 
@@ -89,7 +137,7 @@ class UIManager {
             card.className = 'phase-card';
             card.innerHTML = `
                 <div class="phase-header">
-                    <h4>Phase ${index + 1}: ${phase.name}</h4>
+                    <h4>${phase.name}</h4>
                     ${canEdit ? `<button class="btn btn-danger btn-small" onclick="app.removePhase(${index})">Remove</button>` : ''}
                 </div>
                 <div class="phase-controls">
@@ -101,7 +149,7 @@ class UIManager {
                         <label>Type</label>
                         <select onchange="app.updatePhaseType(${index}, this.value)" ${!canEdit ? 'disabled' : ''}>
                             <option value="swiss" ${phase.type === 'swiss' ? 'selected' : ''}>Swiss</option>
-                            <option value="roundrobin" ${phase.type === 'roundrobin' ? 'selected' : ''}>Round Robin</option>
+                            <option value="roundrobin" ${phase.type === 'roundrobin' ? 'selected' : ''}>Round Robin (1v1)</option>
                             <option value="elimination" ${phase.type === 'elimination' ? 'selected' : ''}>Elimination</option>
                         </select>
                     </div>
@@ -123,8 +171,13 @@ class UIManager {
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Number of Rounds</label>
-                        <input type="number" min="1" value="${phase.numberOfRounds}" onchange="app.updatePhaseRounds(${index}, this.value)" ${!canEdit ? 'disabled' : ''} />
+                        <label for="phase-rounds-${index}">Rounds</label>
+                        <input id="phase-rounds-${index}" aria-describedby="phase-rounds-help-${index}" type="number" min="1" value="${phase.numberOfRounds}" onchange="app.updatePhaseRounds(${index}, this.value)" ${!canEdit || phase.type !== 'swiss' ? 'disabled' : ''} />
+                        <small id="phase-rounds-help-${index}" class="phase-field-help">${phase.type === 'swiss' ? 'Choose the number of rounds.' : 'Calculated automatically from players and format.'}</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Round Timer (minutes)</label>
+                        <input type="number" min="1" max="300" value="${phase.roundTimerDuration || 50}" onchange="app.updatePhaseTimerDuration(${index}, this.value)" ${!canEdit ? 'disabled' : ''} />
                     </div>
                     ${index > 0 ? `
                     <div class="form-group">
@@ -149,6 +202,7 @@ class UIManager {
     renderPlayersList(phase) {
         this.renderActivePlayers(phase);
         this.renderDroppedPlayers(phase);
+        this.renderBulkAssignPlayers(phase);
     }
 
     renderActivePlayers(phase) {
@@ -167,9 +221,13 @@ class UIManager {
         activePlayers.forEach(player => {
             const card = document.createElement('div');
             card.className = 'player-card';
+
+            // Get player badges (skill category + group)
+            const badges = this.getPlayerBadges(player, phase);
+
             card.innerHTML = `
                 <div class="player-info">
-                    <span class="player-name">${this.escapeHtml(player.name)}</span>
+                    <span class="player-name">${this.escapeHtml(player.name)}${badges}</span>
                     ${player.lockedTable !== null ? `<span class="badge badge-locked">Table ${player.lockedTable}</span>` : ''}
                     <span class="player-meta">Joined Round ${player.joinedRound}</span>
                 </div>
@@ -199,9 +257,12 @@ class UIManager {
 
             const phaseText = player.droppedAfterPhase ? `Phase ${player.droppedAfterPhase}: Round ${player.droppedAfterRound}` : `Round ${player.droppedAfterRound}`;
 
+            // Get player badges (skill category + group)
+            const badges = this.getPlayerBadges(player, phase);
+
             card.innerHTML = `
                 <div class="player-info">
-                    <span class="player-name">${this.escapeHtml(player.name)}</span>
+                    <span class="player-name">${this.escapeHtml(player.name)}${badges}</span>
                     <span class="badge badge-dropped">Dropped after ${phaseText}</span>
                 </div>
                 <div class="player-actions">
@@ -211,6 +272,115 @@ class UIManager {
                 </div>
             `;
             list.appendChild(card);
+        });
+    }
+
+    renderPlayerGroups(phase) {
+        const list = document.getElementById('player-groups-list');
+        const playerGroups = phase.playerGroups || [];
+
+        if (playerGroups.length === 0) {
+            list.innerHTML = '<p style="color: #6c757d; text-align: center;">No player groups created yet.</p>';
+            return;
+        }
+
+        list.innerHTML = '';
+        playerGroups.forEach(group => {
+            const card = document.createElement('div');
+            card.className = 'player-card';
+            card.style.background = 'rgba(139, 92, 246, 0.1)';
+            card.style.borderLeft = '4px solid var(--accent-purple)';
+
+            // Get player names
+            const playerNames = group.playerIds
+                .map(id => phase.getPlayer(id))
+                .filter(p => p)
+                .map(p => this.escapeHtml(p.name))
+                .join(', ');
+
+            card.innerHTML = `
+                <div class="player-info">
+                    <span class="player-name">${this.escapeHtml(group.name)}</span>
+                    <span class="player-meta">${group.playerIds.length} players: ${playerNames}</span>
+                </div>
+                <div class="player-actions">
+                    <button class="btn btn-secondary btn-small" onclick="app.showPlayerGroupModal('${group.id}')">Edit</button>
+                    <button class="btn btn-danger btn-small" onclick="app.deletePlayerGroup('${group.id}')">Delete</button>
+                </div>
+            `;
+            list.appendChild(card);
+        });
+    }
+
+    renderSkillCategories(phase) {
+        const list = document.getElementById('skill-categories-list');
+        const skillCategories = phase.skillCategories || [];
+
+        if (skillCategories.length === 0) {
+            list.innerHTML = '<p style="color: #6c757d; text-align: center;">No skill categories created yet.</p>';
+            return;
+        }
+
+        list.innerHTML = '';
+        skillCategories.forEach(category => {
+            const card = document.createElement('div');
+            card.className = 'player-card';
+            card.style.borderLeft = `4px solid ${category.color}`;
+
+            // Count players in this category
+            const playerCount = phase.players.filter(p => p.skillCategory === category.id).length;
+
+            card.innerHTML = `
+                <div class="player-info">
+                    <span class="player-name">${this.escapeHtml(category.name)}</span>
+                    <span class="badge" style="background: ${category.color};">${category.name}</span>
+                    <span class="player-meta">${playerCount} player(s)</span>
+                </div>
+                <div class="player-actions">
+                    <button class="btn btn-secondary btn-small" onclick="app.showSkillCategoryModal('${category.id}')">Edit</button>
+                    <button class="btn btn-danger btn-small" onclick="app.deleteSkillCategory('${category.id}')">Delete</button>
+                </div>
+            `;
+            list.appendChild(card);
+        });
+    }
+
+    renderBulkAssignPlayers(phase) {
+        const list = document.getElementById('bulk-assign-players-list');
+        const activePlayers = phase.getActivePlayers();
+
+        if (activePlayers.length === 0) {
+            list.innerHTML = '<p style="color: #6c757d; text-align: center;">No active players available.</p>';
+            return;
+        }
+
+        list.innerHTML = '';
+        activePlayers.forEach(player => {
+            const label = document.createElement('label');
+            label.style.display = 'flex';
+            label.style.alignItems = 'center';
+            label.style.padding = '0.5rem';
+            label.style.cursor = 'pointer';
+            label.style.borderRadius = '6px';
+            label.style.marginBottom = '0.25rem';
+
+            // Get badges (skill category + group)
+            const badges = this.getPlayerBadges(player, phase);
+
+            label.innerHTML = `
+                <input type="checkbox" value="${player.id}" style="margin-right: 0.5rem;" />
+                <span>${this.escapeHtml(player.name)}${badges}</span>
+            `;
+
+            label.addEventListener('mouseenter', () => {
+                label.style.background = 'rgba(139, 92, 246, 0.1)';
+            });
+
+            label.addEventListener('mouseleave', () => {
+                label.style.background = '';
+            });
+
+            list.appendChild(label);
         });
     }
 
@@ -237,7 +407,7 @@ class UIManager {
 
         // Display pairings
         pairingsList.innerHTML = '';
-        round.pairings.forEach(pairing => {
+        this.displayPods(round).forEach(pairing => {
             const card = this.createPairingCard(pairing, true);
             pairingsList.appendChild(card);
         });
@@ -245,37 +415,152 @@ class UIManager {
         this.attachDragAndDropHandlers();
     }
 
-    createPairingCard(pairing, draggable = false) {
+    displayPods(round) {
+        return [...round.pairings].sort((a, b) => Number(b.isBye()) - Number(a.isBye()) || (a.podNumber ?? 0) - (b.podNumber ?? 0));
+    }
+
+    createByeCard(pod, draggable = false, tv = false) {
         const card = document.createElement('div');
-        card.className = `pairing-card ${pairing.locked ? 'locked' : ''}`;
-        card.setAttribute('data-pairing-id', pairing.id);
+        card.className = tv ? 'tv-pairing-card' : 'pairing-card' + (pod.locked ? ' locked' : '');
+        const player = pod.players[0];
+        card.innerHTML = `<div class="pairing-matchup" data-pod-id="${pod.id}">
+            <span class="player-slot ${tv ? 'tv-player' : 'table-number'}" data-player-id="${player.id}" data-pod-id="${pod.id}"
+                ${draggable && !pod.locked ? 'draggable="true"' : ''}>BYE — ${this.escapeHtml(player.name)}</span>
+            ${draggable ? `<button class="btn btn-secondary btn-small" onclick="app.togglePairingLock('${pod.id}')">${pod.locked ? 'Unlock' : 'Lock'}</button>` : ''}
+        </div>`;
+        return card;
+    }
 
-        const player1Name = pairing.player1 ? this.escapeHtml(pairing.player1.name) : 'BYE';
-        const player2Name = pairing.player2 ? this.escapeHtml(pairing.player2.name) : 'BYE';
+    renderWaitingPlayers(container, phase, round) {
+        if (!phase) return;
+        const waiting = TournamentRules.waitingPlayers(phase, round);
+        if (!waiting.length) return;
+        const note = document.createElement('p');
+        note.textContent = 'Waiting for the next bracket opponent: ' + waiting.map(player => player.name).join(', ') + '. No extra win is awarded.';
+        container.appendChild(note);
+    }
 
-        // Make player slots draggable if in preview mode
-        const draggableAttr = draggable ? 'draggable="true"' : '';
-        const cursorStyle = draggable ? 'cursor: grab;' : '';
+    resultInputs(pod, phase, prefix = '', editing = false) {
+        const mode = pod.result.confirmed ? ResultService.mode(pod.result, phase) : phase.podConfig.scoringMode || 'placement';
+        let html = pod.players.map(player => {
+            const id = prefix, key = pod.id + '-' + player.id;
+            const label = this.escapeHtml(player.name);
+            if (mode === 'manual') return `<div class="form-group"><label for="${id}manual-points-${key}">${label} — points</label>
+                <input id="${id}manual-points-${key}" type="number" step="any" value="${pod.result.manualPoints?.[player.id] ?? 0}"></div>`;
+            if (mode === 'warhammer') {
+                const outcome = pod.result.matchResults?.[player.id] || 'none';
+                return `<div class="form-group"><label for="${id}wh-result-${key}">${label} — result</label>
+                    <select id="${id}wh-result-${key}">${['none', 'win', 'draw', 'loss'].map(value =>
+                        `<option value="${value}" ${outcome === value ? 'selected' : ''}>${value === 'none' ? 'Select result' : value}</option>`).join('')}</select>
+                    <label for="${id}wh-bp-${key}">Battle points</label>
+                    <input id="${id}wh-bp-${key}" type="number" min="0" max="100" step="1" value="${pod.result.battlePoints?.[player.id] ?? 0}"></div>`;
+            }
+            if (mode === 'games' && !editing && pod.result.confirmed && pod.players.every(p => pod.result.placements?.[p.id] === 'draw')) {
+                const points = ResultService.stats(pod, player, phase).points;
+                return `<div class="form-group"><label for="${id}awarded-points-${key}">${label} — points</label>
+                    <input id="${id}awarded-points-${key}" type="number" step="any" value="${points}" readonly></div>`;
+            }
+            if (mode === 'games') return `<div class="form-group"><label for="${id}games-${key}">${label} — games won</label>
+                <input id="${id}games-${key}" type="number" min="0" step="1" value="${pod.result.gameScores?.[player.id] ?? 0}"></div>`;
+            const current = pod.result.placements?.[player.id] ?? 0;
+            const options = [`<option value="0">Select placement</option>`];
+            for (let n = 1; n <= pod.players.length; n++) options.push(`<option value="${n}" ${current === n ? 'selected' : ''}>${n}${this.getOrdinalSuffix(n)} place</option>`);
+            if (phase.type !== 'elimination') options.push(`<option value="draw" ${current === 'draw' ? 'selected' : ''}>Draw</option>`);
+            return `<div class="form-group"><label for="${id}placement-${key}">${label}</label>
+                <select id="${id}placement-${key}">${options.join('')}</select></div>`;
+        }).join('');
+        return html;
+    }
+
+    resultCard(pod, phase, roundNumber = null, editing = false) {
+        const card = document.createElement('div');
+        card.className = 'result-card' + (pod.result.confirmed ? ' completed' : '');
+        const past = roundNumber !== null, prefix = past ? 'past-' + roundNumber + '-' : '';
+        const action = past ? `app.updatePastResult(${roundNumber}, '${pod.id}')` : `app.submitResult('${pod.id}')`;
+        const summary = pod.result.confirmed ? pod.players.map(player => {
+            const stats = ResultService.stats(pod, player, phase);
+            return this.escapeHtml(player.name) + ': ' + this.formatPoints(stats.points) + ' pts' +
+                (ResultService.mode(pod.result, phase) === 'warhammer' ? ' / ' + stats.battlePoints + ' battle pts' : '');
+        }).join(' • ') : 'Pending';
+        const drawn = pod.result.confirmed && pod.players.every(player => pod.result.placements?.[player.id] === 'draw');
+        const showPoints = drawn && ResultService.mode(pod.result, phase) === 'games' && !editing;
+        card.innerHTML = `<div class="result-header"><span class="table-number">Table ${pod.podNumber}</span><span>${drawn ? 'Draw' : pod.result.confirmed ? 'Confirmed' : 'Pending'}</span></div>
+            <p>${summary}</p><div class="result-inputs">${this.resultInputs(pod, phase, prefix, editing)}</div>
+            <button class="btn btn-primary" ${showPoints ? 'data-edit-draw="true"' : `onclick="${action}"`}>${showPoints ? 'Edit Result' : pod.result.confirmed ? 'Update Result' : 'Submit Result'}</button>`;
+        if (showPoints) {
+            const editButton = card.querySelector('[data-edit-draw]');
+            if (editButton) editButton.onclick = () => card.replaceWith(this.resultCard(pod, phase, roundNumber, true));
+        }
+        if (phase.type !== 'elimination' && pod.players.length === 2 &&
+            (pod.result.confirmed ? ResultService.mode(pod.result, phase) : phase.podConfig.scoringMode) === 'games') {
+            const draw = document.createElement('button'); draw.className = 'btn btn-secondary';
+            draw.textContent = 'Draw'; draw.disabled = showPoints; draw.onclick = () => app.submitGameDraw(pod.id, roundNumber); card.appendChild(draw);
+        }
+        if (!past && phase.type !== 'elimination' && pod.players.length === 2 &&
+            (phase.podConfig.scoringMode || 'placement') === 'placement') {
+            const draw = document.createElement('button'); draw.className = 'btn btn-secondary';
+            draw.textContent = 'Submit draw'; draw.onclick = () => app.submitDraw(pod.id); card.appendChild(draw);
+        }
+        return card;
+    }
+
+    createPairingCard(pod, draggable = false, phase = null) {
+        if (pod.isBye()) return this.createByeCard(pod, draggable);
+        const card = document.createElement('div');
+        card.className = `pairing-card ${pod.locked ? 'locked' : ''}`;
+        card.setAttribute('data-pairing-id', pod.id);
+        card.setAttribute('data-pod-number', pod.podNumber);
+
+        // Get phase for group lookup (use app.currentPhase if not provided)
+        const currentPhase = phase || (app && app.currentPhase);
+
+        // Build player list for pod - players are individually draggable
+        let playersHtml = '';
+        if (pod.players.length === 0) {
+            // Empty pod - show placeholder
+            playersHtml = `
+                <div style="padding: 1rem; text-align: center; color: var(--text-light); font-style: italic;">
+                    Empty pod - drag players here
+                </div>
+            `;
+        } else {
+            pod.players.forEach((player) => {
+                const playerDraggable = draggable && !pod.locked;
+
+                // Get player badges (skill + group)
+                const badges = currentPhase ? this.getPlayerBadges(player, currentPhase) : '';
+
+                playersHtml += `
+                    <div class="player-slot"
+                         data-player-id="${player.id}"
+                         data-pod-id="${pod.id}"
+                         ${playerDraggable ? 'draggable="true"' : ''}
+                         style="padding: 0.5rem; background: rgba(255,255,255,0.05); border-radius: 6px; cursor: ${playerDraggable ? 'grab' : 'default'};">
+                        ${this.escapeHtml(player.name)}${badges}
+                    </div>
+                `;
+            });
+        }
+
+        // Show remove button for empty pods
+        const removeButton = (draggable && pod.players.length === 0)
+            ? `<button class="btn btn-small btn-danger" onclick="app.removeEmptyPod('${pod.id}')" style="margin-left: 0.5rem; font-size: 0.8rem;">Remove</button>`
+            : '';
 
         card.innerHTML = `
             <div class="pairing-header">
-                <span class="table-number">Table ${pairing.tableNumber}</span>
-                <span class="lock-icon" onclick="app.togglePairingLock('${pairing.id}')" style="cursor: pointer;">
-                    ${pairing.locked ? '🔒' : '🔓'}
+                <span class="table-number">Table ${pod.podNumber}</span>
+                <span style="display: flex; align-items: center; gap: 0.5rem;">
+                    <span class="lock-icon" onclick="app.togglePairingLock('${pod.id}')" style="cursor: pointer;">
+                        ${pod.locked ? '🔒' : '🔓'}
+                    </span>
+                    ${removeButton}
                 </span>
             </div>
-            <div class="pairing-matchup">
-                <div class="player-slot ${!pairing.player1 ? 'bye-indicator' : ''}"
-                     ${draggableAttr}
-                     data-pairing-id="${pairing.id}"
-                     data-slot="player1"
-                     style="${cursorStyle}">${player1Name}</div>
-                <span class="vs-text">vs</span>
-                <div class="player-slot ${!pairing.player2 ? 'bye-indicator' : ''}"
-                     ${draggableAttr}
-                     data-pairing-id="${pairing.id}"
-                     data-slot="player2"
-                     style="${cursorStyle}">${player2Name}</div>
+            <div class="pairing-matchup"
+                 data-pod-id="${pod.id}"
+                 style="display: flex; flex-direction: column; gap: 0.5rem; min-height: 50px; ${pod.players.length === 0 ? 'background: rgba(139, 92, 246, 0.05); border: 2px dashed var(--accent-purple);' : ''}">
+                ${playersHtml}
             </div>
         `;
 
@@ -288,7 +573,7 @@ class UIManager {
         if (!container) return;
 
         container.innerHTML = '';
-        round.pairings.forEach(pairing => {
+        this.displayPods(round).forEach(pairing => {
             const card = this.createPairingCard(pairing, true); // draggable = true
             container.appendChild(card);
         });
@@ -305,7 +590,7 @@ class UIManager {
         roundNumber.textContent = round.roundNumber;
 
         resultsList.innerHTML = '';
-        round.pairings.forEach(pairing => {
+        this.displayPods(round).forEach(pairing => {
             if (pairing.isBye()) return; // Skip byes
 
             const card = document.createElement('div');
@@ -378,12 +663,9 @@ class UIManager {
                 <tr>
                     <th>Rank</th>
                     <th>Player</th>
-                    <th>Points</th>
+                    <th>Pts</th>
                     <th>Match Record</th>
-                    <th>Game Record</th>
-                    <th>OMW%</th>
-                    <th>GW%</th>
-                    <th>OGW%</th>
+                    <th title="Opponent Match Win Percentage - Average win percentage of all opponents you've faced">OMW%</th>
                 </tr>
             </thead>
             <tbody>
@@ -391,12 +673,9 @@ class UIManager {
                     <tr>
                         <td class="rank-cell">${index + 1}</td>
                         <td>${this.escapeHtml(standing.player.name)}</td>
-                        <td><strong>${standing.matchPoints}</strong></td>
+                        <td><strong>${this.formatPoints(standing.points)}</strong></td>
                         <td>${standing.matchWins}-${standing.matchLosses}-${standing.matchDraws}</td>
-                        <td>${standing.gameWins}-${standing.gameLosses}</td>
                         <td>${(standing.opponentMatchWinPercentage * 100).toFixed(1)}%</td>
-                        <td>${(standing.gameWinPercentage * 100).toFixed(1)}%</td>
-                        <td>${(standing.opponentGameWinPercentage * 100).toFixed(1)}%</td>
                     </tr>
                 `).join('')}
             </tbody>
@@ -410,84 +689,37 @@ class UIManager {
     renderPastResults(phase) {
         const container = document.getElementById('past-results-list');
         container.innerHTML = '';
-
-        // Get all completed rounds
-        const completedRounds = phase.rounds.filter(r => r.status === 'completed');
-
-        if (completedRounds.length === 0) {
-            container.innerHTML = '<p style="color: #6c757d; text-align: center;">No completed rounds to edit.</p>';
-            return;
-        }
-
-        completedRounds.forEach(round => {
-            const roundSection = document.createElement('div');
-            roundSection.style.marginBottom = '2rem';
-
-            const roundHeader = document.createElement('h4');
-            roundHeader.textContent = `Round ${round.roundNumber}`;
-            roundHeader.style.marginBottom = '1rem';
-            roundSection.appendChild(roundHeader);
-
-            round.pairings.forEach(pairing => {
-                if (pairing.isBye()) return; // Skip byes
-
-                const card = document.createElement('div');
-                card.className = 'result-card completed';
-                card.style.marginBottom = '1rem';
-
-                // Check if result is a draw
-                const isDraw = pairing.result.player1Games === 1 && pairing.result.player2Games === 1 && pairing.result.draws === 1;
-
-                card.innerHTML = `
-                    <div class="result-header">
-                        <span class="table-number">Table ${pairing.tableNumber}</span>
-                    </div>
-                    <div style="margin-bottom: 1rem;">
-                        <strong>${this.escapeHtml(pairing.player1.name)}</strong> vs <strong>${this.escapeHtml(pairing.player2.name)}</strong>
-                    </div>
-                    <div class="result-inputs">
-                        <div class="form-group">
-                            <label>${this.escapeHtml(pairing.player1.name)} Games Won</label>
-                            <input type="number" min="0" value="${pairing.result.player1Games}"
-                                   id="past-p1-games-${round.roundNumber}-${pairing.id}" ${isDraw ? 'disabled' : ''} />
-                        </div>
-                        <div class="form-group">
-                            <label>${this.escapeHtml(pairing.player2.name)} Games Won</label>
-                            <input type="number" min="0" value="${pairing.result.player2Games}"
-                                   id="past-p2-games-${round.roundNumber}-${pairing.id}" ${isDraw ? 'disabled' : ''} />
-                        </div>
-                        <div class="form-group">
-                            <label>Draw</label>
-                            <button class="btn ${isDraw ? 'btn-primary' : 'btn-secondary'}"
-                                    onclick="app.setPastDrawResult(${round.roundNumber}, '${pairing.id}')"
-                                    style="width: 100%;">
-                                ${isDraw ? '✓ Draw (1-1-1)' : 'Set as Draw (1-1-1)'}
-                            </button>
-                        </div>
-                    </div>
-                    ${isDraw ? `<button class="btn btn-secondary" onclick="app.clearPastDrawResult(${round.roundNumber}, '${pairing.id}')" style="margin-bottom: 0.5rem;">Clear Draw</button>` : ''}
-                    <button class="btn btn-primary" onclick="app.updatePastResult(${round.roundNumber}, '${pairing.id}', '${phase.format}')">
-                        Update Result
-                    </button>
-                `;
-                roundSection.appendChild(card);
-            });
-
-            container.appendChild(roundSection);
+        const rounds = phase.rounds.filter(round => round.status === 'completed');
+        if (!rounds.length) { container.textContent = 'No completed rounds to edit.'; return; }
+        rounds.forEach(round => {
+            const heading = document.createElement('h4');
+            heading.textContent = 'Round ' + round.roundNumber;
+            container.appendChild(heading);
+            this.displayPods(round).filter(pod => !pod.isBye()).forEach(pod =>
+                container.appendChild(this.resultCard(pod, phase, round.roundNumber)));
         });
     }
 
-    // Timer Display
-    updateTimerDisplay(seconds, isWarning = false) {
+    updateTimerDisplay(seconds, isPaused = false, isCritical = false) {
         const display = document.getElementById('timer-display');
-        const minutes = Math.floor(seconds / 60);
-        const secs = seconds % 60;
-        display.textContent = `${minutes}:${secs.toString().padStart(2, '0')}`;
 
-        if (isWarning) {
-            display.classList.add('warning');
-        } else {
-            display.classList.remove('warning');
+        // Handle negative time for overtime
+        const absSeconds = Math.abs(seconds);
+        const minutes = Math.floor(absSeconds / 60);
+        const secs = absSeconds % 60;
+        const isOvertime = seconds < 0;
+        const timeString = `${isOvertime ? '-' : ''}${minutes}:${secs.toString().padStart(2, '0')}`;
+
+        display.textContent = timeString;
+
+        // Remove all state classes first
+        display.classList.remove('paused', 'critical', 'warning');
+
+        // Apply appropriate class
+        if (isPaused) {
+            display.classList.add('paused');
+        } else if (isCritical) {
+            display.classList.add('critical');
         }
     }
 
@@ -597,78 +829,219 @@ class UIManager {
         }
     }
 
-    // Drag and Drop Handlers
+    // Drag and Drop Handlers (for individual players)
     attachDragAndDropHandlers() {
         const playerSlots = document.querySelectorAll('.player-slot[draggable="true"]');
+        const podMatchups = document.querySelectorAll('.pairing-matchup');
 
+        // Attach handlers to draggable players
         playerSlots.forEach(slot => {
-            slot.addEventListener('dragstart', (e) => this.handleDragStart(e));
-            slot.addEventListener('dragover', (e) => this.handleDragOver(e));
-            slot.addEventListener('drop', (e) => this.handleDrop(e));
-            slot.addEventListener('dragend', (e) => this.handleDragEnd(e));
+            // Desktop drag events
+            slot.addEventListener('dragstart', (e) => this.handlePlayerDragStart(e));
+            slot.addEventListener('dragend', (e) => this.handlePlayerDragEnd(e));
+
+            // Mobile touch events
+            slot.addEventListener('touchstart', (e) => this.handlePlayerTouchStart(e), { passive: false });
+            slot.addEventListener('touchmove', (e) => this.handlePlayerTouchMove(e), { passive: false });
+            slot.addEventListener('touchend', (e) => this.handlePlayerTouchEnd(e), { passive: false });
+        });
+
+        // Attach drop handlers to pod matchup areas
+        podMatchups.forEach(matchup => {
+            matchup.addEventListener('dragover', (e) => this.handlePlayerDragOver(e));
+            matchup.addEventListener('drop', (e) => this.handlePlayerDrop(e));
+            matchup.addEventListener('dragleave', (e) => this.handlePlayerDragLeave(e));
         });
     }
 
-    handleDragStart(e) {
-        this.draggedElement = e.target;
-        this.draggedPairingId = this.draggedElement.getAttribute('data-pairing-id');
-        this.draggedSlot = this.draggedElement.getAttribute('data-slot');
-        this.draggedElement.classList.add('dragging');
-        this.draggedElement.style.cursor = 'grabbing';
+    handlePlayerDragStart(e) {
+        const slot = e.currentTarget;
+        this.draggedPlayer = slot;
+        this.draggedPlayerId = slot.getAttribute('data-player-id');
+        this.draggedSourcePodId = slot.getAttribute('data-pod-id');
+
+        slot.classList.add('dragging');
+        slot.style.opacity = '0.4';
         e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', this.draggedPlayerId);
     }
 
-    handleDragOver(e) {
-        if (e.preventDefault) {
-            e.preventDefault();
-        }
+    clearPlayerDropHighlight() {
+        this.highlightedDropPlayer?.classList.remove('swap-target');
+        this.highlightedDropPlayer = null;
+    }
 
-        // Only allow dropping on player slots
-        const dropTarget = e.target.closest('.player-slot[draggable="true"]');
-        if (dropTarget) {
-            e.dataTransfer.dropEffect = 'move';
-            dropTarget.style.backgroundColor = 'rgba(203, 108, 230, 0.2)'; // Highlight drop target
+    highlightPlayerDrop(element, targetPodId) {
+        this.clearPlayerDropHighlight();
+        const player = element?.closest?.('[data-player-id]');
+        if (player && targetPodId && targetPodId !== this.draggedSourcePodId && player.getAttribute('draggable') === 'true') {
+            player.classList.add('swap-target');
+            this.highlightedDropPlayer = player;
+        }
+    }
+
+    handlePlayerDragOver(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const targetPodId = e.currentTarget.getAttribute('data-pod-id');
+        this.highlightPlayerDrop(e.target, targetPodId);
+        e.dataTransfer.dropEffect = targetPodId !== this.draggedSourcePodId ? 'move' : 'none';
+        return false;
+    }
+
+    handlePlayerDragLeave(e) {
+        if (!e.currentTarget.contains(e.relatedTarget)) this.clearPlayerDropHighlight();
+    }
+
+    handlePlayerDrop(e) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const dropTarget = e.currentTarget;
+        const targetPodId = dropTarget.getAttribute('data-pod-id');
+
+        // Clear all highlights
+        this.clearPlayerDropHighlight();
+
+        // Only move if dropping in a different pod
+        if (targetPodId && targetPodId !== this.draggedSourcePodId) {
+            const targetPlayerId = e.target?.closest?.('[data-player-id]')?.getAttribute('data-player-id');
+            if (targetPlayerId) app.swapPodPlayers(this.draggedPlayerId, targetPlayerId);
+            else app.movePlayerBetweenPods(this.draggedPlayerId, this.draggedSourcePodId, targetPodId);
         }
 
         return false;
     }
 
-    handleDrop(e) {
-        if (e.stopPropagation) {
-            e.stopPropagation();
+    handlePlayerDragEnd(e) {
+        if (this.draggedPlayer) {
+            this.draggedPlayer.classList.remove('dragging');
+            this.draggedPlayer.style.opacity = '';
         }
 
         // Clear all highlights
-        document.querySelectorAll('.player-slot[draggable="true"]').forEach(slot => {
-            slot.style.backgroundColor = '';
-        });
+        this.clearPlayerDropHighlight();
 
-        const dropTarget = e.target.closest('.player-slot[draggable="true"]');
-        if (dropTarget && dropTarget !== this.draggedElement) {
-            const dropPairingId = dropTarget.getAttribute('data-pairing-id');
-            const dropSlot = dropTarget.getAttribute('data-slot');
-
-            // Call the new swapPlayers function
-            app.swapPlayers(this.draggedPairingId, this.draggedSlot, dropPairingId, dropSlot);
-        }
-
-        return false;
+        this.draggedPlayer = null;
+        this.draggedPlayerId = null;
+        this.draggedSourcePodId = null;
     }
 
-    handleDragEnd(e) {
-        if (this.draggedElement) {
-            this.draggedElement.classList.remove('dragging');
-            this.draggedElement.style.cursor = 'grab';
+    // Touch event handlers for mobile drag-and-drop
+    handlePlayerTouchStart(e) {
+        e.preventDefault();
+
+        const slot = e.currentTarget;
+        this.draggedPlayer = slot;
+        this.draggedPlayerId = slot.getAttribute('data-player-id');
+        this.draggedSourcePodId = slot.getAttribute('data-pod-id');
+
+        slot.classList.add('dragging');
+        slot.style.opacity = '0.4';
+
+        // Store initial touch position
+        const touch = e.touches[0];
+        this.touchStartX = touch.clientX;
+        this.touchStartY = touch.clientY;
+
+        // Create visual feedback - clone element that follows finger
+        this.createTouchClone(slot, touch.clientX, touch.clientY);
+    }
+
+    handlePlayerTouchMove(e) {
+        if (!this.draggedPlayer) return;
+        e.preventDefault();
+
+        const touch = e.touches[0];
+
+        // Update clone position
+        if (this.touchClone) {
+            this.touchClone.style.left = (touch.clientX - 50) + 'px';
+            this.touchClone.style.top = (touch.clientY - 20) + 'px';
+        }
+
+        // Find element under finger
+        const elementUnderFinger = document.elementFromPoint(touch.clientX, touch.clientY);
+        this.touchTargetPlayerId = elementUnderFinger?.closest?.('[data-player-id]')?.getAttribute('data-player-id') || null;
+
+        // Clear previous highlights
+        this.clearPlayerDropHighlight();
+
+        // Find closest pairing-matchup parent
+        let matchup = elementUnderFinger;
+        while (matchup && !matchup.classList.contains('pairing-matchup')) {
+            matchup = matchup.parentElement;
+        }
+
+        // Highlight drop target if valid
+        if (matchup) {
+            const targetPodId = matchup.getAttribute('data-pod-id');
+            if (targetPodId && targetPodId !== this.draggedSourcePodId) {
+                this.highlightPlayerDrop(elementUnderFinger, targetPodId);
+                this.currentDropTarget = matchup;
+            } else {
+                this.currentDropTarget = null;
+            }
+        } else {
+            this.currentDropTarget = null;
+        }
+    }
+
+    handlePlayerTouchEnd(e) {
+        e.preventDefault();
+
+        // Remove touch clone
+        if (this.touchClone) {
+            this.touchClone.remove();
+            this.touchClone = null;
+        }
+
+        // Handle drop if there's a valid target
+        if (this.currentDropTarget) {
+            const targetPodId = this.currentDropTarget.getAttribute('data-pod-id');
+            if (targetPodId && targetPodId !== this.draggedSourcePodId) {
+                if (this.touchTargetPlayerId) app.swapPodPlayers(this.draggedPlayerId, this.touchTargetPlayerId);
+                else app.movePlayerBetweenPods(this.draggedPlayerId, this.draggedSourcePodId, targetPodId);
+            }
+        }
+
+        // Reset dragged player appearance
+        if (this.draggedPlayer) {
+            this.draggedPlayer.classList.remove('dragging');
+            this.draggedPlayer.style.opacity = '';
         }
 
         // Clear all highlights
-        document.querySelectorAll('.player-slot[draggable="true"]').forEach(slot => {
-            slot.style.backgroundColor = '';
-        });
+        this.clearPlayerDropHighlight();
 
-        this.draggedElement = null;
-        this.draggedPairingId = null;
-        this.draggedSlot = null;
+        // Reset state
+        this.touchTargetPlayerId = null;
+        this.draggedPlayer = null;
+        this.draggedPlayerId = null;
+        this.draggedSourcePodId = null;
+        this.currentDropTarget = null;
+    }
+
+    // Create a visual clone that follows the finger during touch drag
+    createTouchClone(element, x, y) {
+        // Remove existing clone if any
+        if (this.touchClone) {
+            this.touchClone.remove();
+        }
+
+        // Create clone
+        const clone = element.cloneNode(true);
+        clone.style.position = 'fixed';
+        clone.style.left = (x - 50) + 'px';
+        clone.style.top = (y - 20) + 'px';
+        clone.style.pointerEvents = 'none';
+        clone.style.opacity = '0.8';
+        clone.style.zIndex = '10000';
+        clone.style.transform = 'scale(1.1)';
+        clone.style.boxShadow = '0 4px 12px rgba(0, 0, 0, 0.3)';
+
+        document.body.appendChild(clone);
+        this.touchClone = clone;
     }
 
     // Render Round Navigation Tabs
@@ -704,6 +1077,7 @@ class UIManager {
                 roundsNav.appendChild(button);
             });
         });
+
     }
 
     // Render Round Detail View
@@ -727,6 +1101,21 @@ class UIManager {
         roundTab.querySelectorAll('.round-number-display').forEach(el => {
             el.textContent = `${phaseNum}: Round ${round.roundNumber}`;
         });
+
+        // Show/hide Delete Round button (only for pending/preview rounds, NOT completed or active)
+        const deleteRoundBtn = roundTab.querySelector('.delete-round-btn');
+        if (deleteRoundBtn) {
+            // Only show for pending or preview rounds (not completed or active)
+            if (round.status === 'pending' || round.status === 'preview') {
+                deleteRoundBtn.style.display = 'inline-block';
+                // Set up click handler
+                deleteRoundBtn.onclick = () => {
+                    app.confirmDeleteRound(phaseIndex, round.roundNumber);
+                };
+            } else {
+                deleteRoundBtn.style.display = 'none';
+            }
+        }
 
         // Show/hide Results sub-tab based on round status
         const resultsSubTab = roundTab.querySelector('.round-sub-tab[data-subtab="results"]');
@@ -828,7 +1217,7 @@ class UIManager {
             // CONFIRMED MODE: Show final pairings (active or completed)
             if (confirmedContainer) {
                 confirmedContainer.style.display = 'block';
-                this.renderRoundPairingsConfirmed(roundTab, round);
+                this.renderRoundPairingsConfirmed(roundTab, round, phase);
             }
         }
     }
@@ -844,9 +1233,20 @@ class UIManager {
         activePlayers.forEach(player => {
             const playerCard = document.createElement('div');
             playerCard.className = 'player-card';
+
+            // Add skill category badge
+            let skillBadge = '';
+            if (player.skillCategory) {
+                const category = phase.getSkillCategory(player.skillCategory);
+                if (category) {
+                    skillBadge = `<span class="badge" style="background: ${category.color};">${this.escapeHtml(category.name)}</span>`;
+                }
+            }
+
             playerCard.innerHTML = `
                 <div class="player-info">
                     <span class="player-name">${this.escapeHtml(player.name)}</span>
+                    ${skillBadge}
                     ${player.lockedTable !== null ? `<span class="badge badge-locked">Table ${player.lockedTable}</span>` : ''}
                 </div>
             `;
@@ -861,9 +1261,9 @@ class UIManager {
 
         // Show warnings
         if (warningsContainer) {
-            const engine = new PairingEngine(phase);
-            const warnings = engine.getWarnings();
-            const validationWarnings = engine.validatePairings(round.pairings);
+            const engine = new PodPairingEngine(phase);
+            const warnings = round.warnings || [];
+            const validationWarnings = engine.validatePods(round.pairings);
             const allWarnings = [...warnings, ...validationWarnings];
 
             warningsContainer.innerHTML = '';
@@ -878,14 +1278,26 @@ class UIManager {
         // Show pairings with drag-drop
         if (pairingsContainer) {
             pairingsContainer.innerHTML = '';
-            round.pairings.forEach(pairing => {
-                const card = this.createPairingCard(pairing, true);
+            this.displayPods(round).forEach(pairing => {
+                const card = this.createPairingCard(pairing, true, phase);
                 pairingsContainer.appendChild(card);
             });
             this.attachDragAndDropHandlers();
         }
 
         // Setup button handlers
+        const addEmptyPodBtn = roundTab.querySelector('.add-empty-pod-btn');
+        if (addEmptyPodBtn) {
+            addEmptyPodBtn.setAttribute('data-round-number', round.roundNumber);
+            addEmptyPodBtn.onclick = () => {
+                const roundNum = parseInt(addEmptyPodBtn.getAttribute('data-round-number'));
+                const currentRound = phase.rounds.find(r => r.roundNumber === roundNum);
+                if (currentRound) {
+                    app.addEmptyPod(currentRound);
+                }
+            };
+        }
+
         const regenerateBtn = roundTab.querySelector('.regenerate-round-pairings-btn');
         if (regenerateBtn) {
             regenerateBtn.setAttribute('data-round-number', round.roundNumber);
@@ -912,60 +1324,107 @@ class UIManager {
     }
 
     // Render confirmed pairings (active or completed rounds)
-    renderRoundPairingsConfirmed(roundTab, round) {
+    renderRoundPairingsConfirmed(roundTab, round, phase = null) {
         const container = roundTab.querySelector('.round-pairings-list');
         if (!container) return;
 
         container.innerHTML = '';
 
-        // Make pairings draggable if round is active
-        const isDraggable = round.status === 'active';
+        // Get phase for group lookup (use app.currentPhase if not provided)
+        const currentPhase = phase || (app && app.currentPhase);
 
-        round.pairings.forEach(pairing => {
+        // Reopen explicitly before changing published pairings.
+        const isDraggable = false;
+        if (round.status === 'active' && currentPhase === app.currentPhase && round === currentPhase.getCurrentRound()) {
+            const repair = document.createElement('button');
+            repair.className = 'btn btn-secondary';
+            repair.textContent = 'Repair pairings';
+            repair.onclick = () => app.repairCurrentRound();
+            container.appendChild(repair);
+        }
+
+        this.displayPods(round).forEach(pod => {
+            if (pod.isBye()) { container.appendChild(this.createByeCard(pod)); return; }
             const card = document.createElement('div');
             card.className = 'pairing-card';
 
-            const player1Name = pairing.player1 ? this.escapeHtml(pairing.player1.name) : 'BYE';
-            const player2Name = pairing.player2 ? this.escapeHtml(pairing.player2.name) : 'BYE';
+            // Build player list based on whether results are confirmed
+            let playersHtml = '';
+            if (pod.result.confirmed && Object.keys(pod.result.placements).length > 0) {
+                // Check if this is a draw result
+                const isDraw = Object.values(pod.result.placements).some(p => p === 'draw');
 
-            // Determine result display
-            let resultDisplay = '';
-            if (pairing.result.confirmed) {
-                const p1Games = pairing.result.player1Games;
-                const p2Games = pairing.result.player2Games;
-                const draws = pairing.result.draws;
-
-                if (draws > 0) {
-                    resultDisplay = `<div style="text-align: center; margin-top: 1rem; color: var(--text-light); font-weight: 600;">Draw (${p1Games}-${p2Games}-${draws})</div>`;
+                if (isDraw) {
+                    // Show draw result for all players
+                    pod.players.forEach(player => {
+                        const badges = currentPhase ? this.getPlayerBadges(player, currentPhase) : '';
+                        playersHtml += `
+                            <div class="player-slot" style="padding: 0.5rem; background: rgba(255,255,255,0.05); border-radius: 6px;">
+                                ${this.escapeHtml(player.name)} - Draw${badges}
+                            </div>
+                        `;
+                    });
                 } else {
-                    const winner = p1Games > p2Games ? player1Name : player2Name;
-                    resultDisplay = `<div style="text-align: center; margin-top: 1rem; color: var(--success-green); font-weight: 600;">Winner: ${winner} (${p1Games}-${p2Games})</div>`;
-                }
-            }
+                    // Show players in placement order with medals
+                    const playersByPlacement = {};
+                    pod.players.forEach(player => {
+                        const placement = pod.result.placements[player.id];
+                        if (!playersByPlacement[placement]) {
+                            playersByPlacement[placement] = [];
+                        }
+                        playersByPlacement[placement].push(player);
+                    });
 
-            // Make player slots draggable if round is active
-            const draggableAttr = isDraggable ? 'draggable="true"' : '';
-            const cursorStyle = isDraggable ? 'cursor: grab;' : '';
+                    // Sort placements and build display
+                    const sortedPlacements = Object.keys(playersByPlacement).map(Number).sort((a, b) => a - b);
+                    sortedPlacements.forEach(placement => {
+                        const playersAtPlacement = playersByPlacement[placement];
+                    const medal = placement === 1 ? '🥇' : placement === 2 ? '🥈' : placement === 3 ? '🥉' : '';
+                    const ordinal = this.getOrdinalSuffix(placement);
+                    const tiedText = playersAtPlacement.length > 1 ? ' (Tied)' : '';
+                    const isFirst = placement === 1;
+                    const textColor = isFirst ? 'color: #004aad; font-weight: bold;' : '';
+
+                    playersAtPlacement.forEach(player => {
+                        const badges = currentPhase ? this.getPlayerBadges(player, currentPhase) : '';
+
+                        playersHtml += `
+                            <div class="player-slot" style="padding: 0.5rem; background: rgba(255,255,255,0.05); border-radius: 6px; ${textColor}">
+                                ${medal} ${this.escapeHtml(player.name)} - ${placement}${ordinal}${tiedText}${badges}
+                            </div>
+                        `;
+                    });
+                });
+                }
+            } else {
+                // Show unsorted list if results not confirmed
+                pod.players.forEach((player, index) => {
+                    const draggableAttr = isDraggable ? 'draggable="true"' : '';
+                    const cursorStyle = isDraggable ? 'cursor: grab;' : '';
+
+                    // Get player badges (skill + group)
+                    const badges = currentPhase ? this.getPlayerBadges(player, currentPhase) : '';
+
+                    playersHtml += `
+                        <div class="player-slot"
+                             ${draggableAttr}
+                             data-pairing-id="${pod.id}"
+                             data-slot="player${index + 1}"
+                             style="padding: 0.5rem; background: rgba(255,255,255,0.05); border-radius: 6px; ${cursorStyle}">
+                            ${this.escapeHtml(player.name)}${badges}
+                        </div>
+                    `;
+                });
+            }
 
             card.innerHTML = `
                 <div class="pairing-header">
-                    <span class="table-number">Table ${pairing.tableNumber}</span>
+                    <span class="table-number">Table ${pod.podNumber}</span>
                     ${isDraggable ? '<span style="color: var(--text-light); font-size: 0.85rem;">(Drag to swap)</span>' : ''}
                 </div>
-                <div class="pairing-matchup">
-                    <div class="player-slot ${!pairing.player1 ? 'bye-indicator' : ''}"
-                         ${draggableAttr}
-                         data-pairing-id="${pairing.id}"
-                         data-slot="player1"
-                         style="${cursorStyle}">${player1Name}</div>
-                    <span class="vs-text">vs</span>
-                    <div class="player-slot ${!pairing.player2 ? 'bye-indicator' : ''}"
-                         ${draggableAttr}
-                         data-pairing-id="${pairing.id}"
-                         data-slot="player2"
-                         style="${cursorStyle}">${player2Name}</div>
+                <div class="pairing-matchup" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                    ${playersHtml}
                 </div>
-                ${resultDisplay}
             `;
             container.appendChild(card);
         });
@@ -976,79 +1435,30 @@ class UIManager {
         }
     }
 
-    // Render Round Detail Results (for active rounds)
+    // Render Round Detail Results (for active rounds) - Pod-based
     renderRoundDetailResults(roundTab, round, phase) {
         const container = roundTab.querySelector('.round-results-container');
         if (!container) return;
-
         container.innerHTML = '';
-
-        // Render results entry for each pairing
-        round.pairings.forEach(pairing => {
-            if (pairing.isBye()) return; // Skip byes
-
-            const card = document.createElement('div');
-            card.className = `result-card ${pairing.result.confirmed ? 'completed' : ''}`;
-
-            const isDraw = pairing.result.player1Games === 1 && pairing.result.player2Games === 1 && pairing.result.draws === 1;
-
-            card.innerHTML = `
-                <div class="result-header">
-                    <span class="table-number">Table ${pairing.tableNumber}</span>
-                    <span>${pairing.result.confirmed ? '✓ Confirmed' : 'Pending'}</span>
-                </div>
-                <div style="margin-bottom: 1rem;">
-                    <strong>${this.escapeHtml(pairing.player1.name)}</strong> vs <strong>${this.escapeHtml(pairing.player2.name)}</strong>
-                </div>
-                <div class="result-inputs">
-                    <div class="form-group">
-                        <label>${this.escapeHtml(pairing.player1.name)} Games Won</label>
-                        <input type="number" min="0" value="${pairing.result.player1Games}"
-                               id="p1-games-${pairing.id}" ${isDraw ? 'disabled' : ''} />
-                    </div>
-                    <div class="form-group">
-                        <label>${this.escapeHtml(pairing.player2.name)} Games Won</label>
-                        <input type="number" min="0" value="${pairing.result.player2Games}"
-                               id="p2-games-${pairing.id}" ${isDraw ? 'disabled' : ''} />
-                    </div>
-                    <div class="form-group">
-                        <label>Draw</label>
-                        <button class="btn ${isDraw ? 'btn-primary' : 'btn-secondary'}"
-                                onclick="app.setDrawResult('${pairing.id}')"
-                                style="width: 100%;">
-                            ${isDraw ? '✓ Draw (1-1-1)' : 'Set as Draw (1-1-1)'}
-                        </button>
-                    </div>
-                </div>
-                ${isDraw ? `<button class="btn btn-secondary" onclick="app.clearDrawResult('${pairing.id}')" style="margin-bottom: 0.5rem;">Clear Draw</button>` : ''}
-                <button class="btn btn-primary" onclick="app.submitResult('${pairing.id}', '${phase.format}')">
-                    ${pairing.result.confirmed ? 'Update Result' : 'Submit Result'}
-                </button>
-            `;
-            container.appendChild(card);
-        });
-
-        // Add End Round button at the bottom
-        const endRoundSection = document.createElement('div');
-        endRoundSection.className = 'actions';
-        endRoundSection.style.marginTop = '2rem';
-
-        const endRoundBtn = document.createElement('button');
-        endRoundBtn.id = 'end-round-detail-btn';
-        endRoundBtn.className = 'btn btn-primary';
-        endRoundBtn.disabled = !round.allResultsConfirmed();
-        endRoundBtn.textContent = 'End Round';
-        endRoundBtn.onclick = () => {
-            app.endRound();
-        };
-
-        endRoundSection.appendChild(endRoundBtn);
-        container.appendChild(endRoundSection);
+        if (round.status !== 'active') {
+            container.textContent = round.status === 'completed' ? 'This round is complete. Use Edit Past Results to make corrections.' : 'Generate and confirm pairings to enter results.';
+            return;
+        }
+        this.displayPods(round).forEach(pod => container.appendChild(pod.isBye() ? this.createByeCard(pod) : this.resultCard(pod, phase)));
+        this.renderWaitingPlayers(container, phase, round);
+        const endButton = document.createElement('button');
+        endButton.className = 'btn btn-primary';
+        endButton.textContent = 'End Round';
+        endButton.disabled = !round.allResultsConfirmed();
+        endButton.onclick = () => app.endRound();
+        container.appendChild(endButton);
     }
 
-    // Render Round Detail Standings (as they were at that point)
     renderRoundDetailStandings(roundTab, phase, upToRound) {
         const container = roundTab.querySelector('.round-standings-container');
+        const exportCsvBtn = roundTab.querySelector('.round-export-csv-btn');
+        const editPastResultsBtn = roundTab.querySelector('.round-edit-past-results-btn');
+        const addRoundBtn = roundTab.querySelector('.round-add-round-btn');
 
         // Calculate standings up to this round
         const tempPhase = this.clonePhaseUpToRound(phase, upToRound);
@@ -1056,7 +1466,41 @@ class UIManager {
 
         if (tempPhase.standings.length === 0) {
             container.innerHTML = '<p style="color: #6c757d; text-align: center;">No standings available.</p>';
+            if (exportCsvBtn) exportCsvBtn.style.display = 'none';
+            if (editPastResultsBtn) editPastResultsBtn.style.display = 'none';
+            if (addRoundBtn) addRoundBtn.style.display = 'none';
             return;
+        }
+
+        // Show CSV export button and set up click handler
+        if (exportCsvBtn) {
+            exportCsvBtn.style.display = 'inline-block';
+            exportCsvBtn.onclick = () => {
+                this.exportStandingsToCSV(tempPhase.standings, phase.name, upToRound);
+            };
+        }
+
+        // Show Edit Past Results button and set up click handler
+        if (editPastResultsBtn) {
+            editPastResultsBtn.style.display = 'inline-block';
+            editPastResultsBtn.onclick = () => {
+                app.showEditPastResults();
+            };
+        }
+
+        // Show Add Round button if this is the last round and phase is complete
+        if (addRoundBtn) {
+            const isLastRound = upToRound === phase.rounds.length;
+            const isPhaseComplete = phase.isComplete() && phase.type === 'swiss';
+
+            if (isLastRound && isPhaseComplete) {
+                addRoundBtn.style.display = 'inline-block';
+                addRoundBtn.onclick = () => {
+                    app.addAnotherRound();
+                };
+            } else {
+                addRoundBtn.style.display = 'none';
+            }
         }
 
         const table = document.createElement('table');
@@ -1066,9 +1510,9 @@ class UIManager {
                 <tr>
                     <th>Rank</th>
                     <th>Player</th>
-                    <th>Points</th>
-                    <th>Record</th>
-                    <th>OMW%</th>
+                    <th>Pts</th>
+                    <th>Match Record</th>
+                    <th title="Opponent Match Win Percentage - Average win percentage of all opponents you've faced">OMW%</th>
                 </tr>
             </thead>
             <tbody>
@@ -1076,7 +1520,7 @@ class UIManager {
                     <tr>
                         <td class="rank-cell">${index + 1}</td>
                         <td>${this.escapeHtml(standing.player.name)}</td>
-                        <td><strong>${standing.matchPoints}</strong></td>
+                        <td><strong>${this.formatPoints(standing.points)}</strong></td>
                         <td>${standing.matchWins}-${standing.matchLosses}-${standing.matchDraws}</td>
                         <td>${(standing.opponentMatchWinPercentage * 100).toFixed(1)}%</td>
                     </tr>
@@ -1089,80 +1533,29 @@ class UIManager {
     }
 
     // Clone phase up to a specific round (for historical standings)
+    /**
+     * Creates a temporary clone of a phase with results replayed up to a specific round.
+     * This is used for calculating historical standings without modifying the actual phase.
+     *
+     * Critical for OMW% calculations as it needs to recalculate opponent records from scratch.
+     *
+     * @param {Phase} phase - The phase to clone
+     * @param {number} upToRound - The round number to replay up to (inclusive)
+     * @returns {Phase} A new Phase instance with results replayed up to the specified round
+     *
+     * @example
+     * // Get standings as they were after Round 3
+     * const historicalPhase = ui.clonePhaseUpToRound(currentPhase, 3);
+     * historicalPhase.updateStandings();
+     * console.log(historicalPhase.standings);
+     */
     clonePhaseUpToRound(phase, upToRound) {
-        const tempPhase = new Phase(phase.name, phase.type, phase.format, phase.numberOfRounds);
-
-        // Clone players
-        phase.players.forEach(player => {
-            const tempPlayer = new Player(player.name, player.lockedTable);
-            tempPlayer.id = player.id;
-            tempPlayer.stats = { ...player.stats };
-            tempPhase.players.push(tempPlayer);
-        });
-
-        // Reset all player stats
-        tempPhase.players.forEach(p => p.resetStats());
-
-        // Create player map
-        const playerMap = new Map();
-        tempPhase.players.forEach(p => playerMap.set(p.id, p));
-
-        // Replay rounds up to target round
-        phase.rounds.filter(r => r.roundNumber <= upToRound && r.status === 'completed').forEach(round => {
-            round.pairings.forEach(pairing => {
-                if (pairing.result.confirmed) {
-                    const p1 = playerMap.get(pairing.player1?.id);
-                    const p2 = playerMap.get(pairing.player2?.id);
-
-                    if (p1) {
-                        const result = this.calculateMatchResult(
-                            pairing.result.player1Games,
-                            pairing.result.player2Games,
-                            pairing.result.draws,
-                            true
-                        );
-                        p1.updateStats(result);
-                    }
-
-                    if (p2) {
-                        const result = this.calculateMatchResult(
-                            pairing.result.player2Games,
-                            pairing.result.player1Games,
-                            pairing.result.draws,
-                            false
-                        );
-                        p2.updateStats(result);
-                    }
-                }
-            });
-        });
-
-        return tempPhase;
+        const data = storage.serializePhase(phase);
+        data.rounds = data.rounds.filter(round => round.roundNumber <= upToRound && ['active', 'completed'].includes(round.status));
+        data.currentRound = data.rounds.length;
+        return storage.deserializePhase(data);
     }
 
-    calculateMatchResult(playerGames, opponentGames, draws, isPlayer1) {
-        let matchWins = 0;
-        let matchLosses = 0;
-        let matchDraws = 0;
-
-        if (playerGames > opponentGames) {
-            matchWins = 1;
-        } else if (playerGames < opponentGames) {
-            matchLosses = 1;
-        } else {
-            matchDraws = 1;
-        }
-
-        return {
-            matchWins,
-            matchLosses,
-            matchDraws,
-            gameWins: playerGames,
-            gameLosses: opponentGames
-        };
-    }
-
-    // Render TV Display
     renderTVDisplay(roundTab, round, tournament, phaseIndex) {
         const tvHeader = roundTab.querySelector('.tv-tournament-name');
         const tvRoundNumber = roundTab.querySelector('.tv-round-number');
@@ -1178,23 +1571,65 @@ class UIManager {
 
         tvGrid.innerHTML = '';
 
-        round.pairings.forEach(pairing => {
+        this.displayPods(round).forEach(pod => {
+            if (pod.isBye()) { tvGrid.appendChild(this.createByeCard(pod, false, true)); return; }
             const card = document.createElement('div');
             card.className = 'tv-pairing-card';
 
-            const player1Name = pairing.player1 ? this.escapeHtml(pairing.player1.name) : 'BYE';
-            const player2Name = pairing.player2 ? this.escapeHtml(pairing.player2.name) : 'BYE';
+            // Build player list for pod based on results
+            let playersHtml = '';
+            if (pod.result.confirmed && Object.keys(pod.result.placements).length > 0) {
+                // Check if this is a draw result
+                const isDraw = Object.values(pod.result.placements).some(p => p === 'draw');
+
+                if (isDraw) {
+                    // Show draw result for all players
+                    pod.players.forEach(player => {
+                        playersHtml += `<div class="tv-player">${this.escapeHtml(player.name)} - Draw</div>`;
+                    });
+                } else {
+                    // Show players in placement order with medals
+                    const playersByPlacement = {};
+                    pod.players.forEach(player => {
+                        const placement = pod.result.placements[player.id];
+                        if (!playersByPlacement[placement]) {
+                            playersByPlacement[placement] = [];
+                        }
+                        playersByPlacement[placement].push(player);
+                    });
+
+                    // Sort placements and build display
+                    const sortedPlacements = Object.keys(playersByPlacement).map(Number).sort((a, b) => a - b);
+                    sortedPlacements.forEach(placement => {
+                        const playersAtPlacement = playersByPlacement[placement];
+                    const medal = placement === 1 ? '🥇' : placement === 2 ? '🥈' : placement === 3 ? '🥉' : '';
+                    const ordinal = this.getOrdinalSuffix(placement);
+                    const tiedText = playersAtPlacement.length > 1 ? ' (Tied)' : '';
+                    const isFirst = placement === 1;
+                    const textStyle = isFirst ? 'color: #004aad; font-weight: bold;' : '';
+
+                    playersAtPlacement.forEach(player => {
+                        playersHtml += `<div class="tv-player" style="${textStyle}">${medal} ${this.escapeHtml(player.name)} - ${placement}${ordinal}${tiedText}</div>`;
+                    });
+                });
+                }
+            } else {
+                // Show unsorted list if results not confirmed
+                pod.players.forEach(player => {
+                    playersHtml += `<div class="tv-player">${this.escapeHtml(player.name)}</div>`;
+                });
+            }
 
             card.innerHTML = `
-                <div class="tv-table-number">Table ${pairing.tableNumber}</div>
-                <div class="tv-matchup">
-                    <div class="tv-player">${player1Name}</div>
-                    <div class="tv-vs">VS</div>
-                    <div class="tv-player">${player2Name}</div>
+                <div class="tv-table-number">Table ${pod.podNumber}</div>
+                <div class="tv-matchup" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                    ${playersHtml}
                 </div>
             `;
             tvGrid.appendChild(card);
         });
+
+        this.renderWaitingPlayers(tvGrid, tournament.phases[phaseIndex], round);
 
         // Setup fullscreen button
         const fullscreenBtn = roundTab.querySelector('.open-fullscreen-btn');
@@ -1219,6 +1654,16 @@ class UIManager {
         return div.innerHTML;
     }
 
+    // Get ordinal suffix for numbers (1st, 2nd, 3rd, etc.)
+    getOrdinalSuffix(num) {
+        const j = num % 10;
+        const k = num % 100;
+        if (j === 1 && k !== 11) return 'st';
+        if (j === 2 && k !== 12) return 'nd';
+        if (j === 3 && k !== 13) return 'rd';
+        return 'th';
+    }
+
     formatDate(dateString) {
         const date = new Date(dateString);
         return date.toLocaleDateString('en-AU', {
@@ -1229,8 +1674,83 @@ class UIManager {
     }
 
     showNotification(message, type = 'info') {
-        // Simple notification (can be enhanced with a toast library)
-        alert(message);
+        // Create non-blocking toast notification
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+
+        // Create toast element
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        toast.textContent = message;
+
+        // Add to container
+        container.appendChild(toast);
+
+        // Trigger show animation after a brief delay (for CSS transition)
+        setTimeout(() => {
+            toast.classList.add('show');
+        }, 10);
+
+        // Auto-remove after 4 seconds
+        setTimeout(() => {
+            toast.classList.remove('show');
+            toast.classList.add('hide');
+
+            // Remove from DOM after animation completes
+            setTimeout(() => {
+                if (toast.parentNode === container) {
+                    container.removeChild(toast);
+                }
+            }, 300);
+        }, 4000);
+    }
+
+    // Export standings to CSV
+    exportStandingsToCSV(standings, phaseName, roundNumber = null) {
+        if (!standings || standings.length === 0) {
+            this.showNotification('No standings to export', 'warning');
+            return;
+        }
+
+        // Create CSV header
+        const headers = ['Rank', 'Player', 'Points', 'Match Wins', 'Match Losses', 'Match Draws',
+                        'Game Wins', 'Game Losses', 'OMW%', 'GW%', 'OGW%'];
+        let csv = headers.join(',') + '\n';
+
+        // Add data rows
+        standings.forEach((standing, index) => {
+            const rank = index + 1;
+            const playerName = standing.player.name.replace(/,/g, ';'); // Replace commas with semicolons
+            const points = standing.points || 0;
+            const matchWins = standing.matchWins || 0;
+            const matchLosses = standing.matchLosses || 0;
+            const matchDraws = standing.matchDraws || 0;
+            const gameWins = standing.gameWins || 0;
+            const gameLosses = standing.gameLosses || 0;
+            const omwp = ((standing.opponentMatchWinPercentage || 0) * 100).toFixed(1);
+            const gwp = ((standing.gameWinPercentage || 0) * 100).toFixed(1);
+            const ogwp = ((standing.opponentGameWinPercentage || 0) * 100).toFixed(1);
+
+            csv += `${rank},${playerName},${points},${matchWins},${matchLosses},${matchDraws},${gameWins},${gameLosses},${omwp},${gwp},${ogwp}\n`;
+        });
+
+        // Download as file
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+
+        // Generate filename
+        const timestamp = new Date().toISOString().split('T')[0];
+        const roundSuffix = roundNumber ? `_Round${roundNumber}` : '';
+        a.download = `standings_${phaseName.replace(/[^a-z0-9]/gi, '_')}${roundSuffix}_${timestamp}.csv`;
+
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        this.showNotification('Standings exported to CSV successfully');
     }
 }
 

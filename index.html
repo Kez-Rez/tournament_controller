@@ -22,7 +22,7 @@
                     </div>
                 </div>
                 <div class="header-main">
-                    <h1>Tournament Controller</h1>
+                    <h1 id="page-title">Tournament Controller</h1>
                     <div id="tournament-info" class="tournament-info" style="display: none;">
                         <span id="tournament-name-display"></span>
                         <span id="phase-indicator"></span>
@@ -35,7 +35,7 @@
         <nav class="tab-nav">
             <button class="tab-button active" data-tab="setup">Setup</button>
             <button class="tab-button" data-tab="players" id="players-tab" disabled>Players</button>
-            <button class="tab-button" data-tab="round-control" id="round-control-tab" disabled>Round Control</button>
+            <button class="tab-button" data-tab="round-control" id="round-control-tab" disabled>Tournament Settings</button>
             <div id="rounds-nav" class="rounds-nav"></div>
         </nav>
 
@@ -51,6 +51,133 @@
                         <input type="text" id="tournament-name" placeholder="Enter tournament name..." />
                     </div>
 
+                    <!-- Saved Presets Dropdown -->
+                    <div id="saved-presets-dropdown-container" style="margin-bottom: 2rem; padding: 1.5rem; background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(236, 72, 153, 0.1)); border: 2px solid var(--accent-purple); border-radius: 12px; display: none;">
+                        <h3 style="margin-bottom: 0.75rem; font-size: 1.1rem; color: var(--accent-purple);">Your Saved Presets</h3>
+                        <p style="color: var(--text-light); margin-bottom: 1rem; font-size: 0.9rem;">
+                            Load a previously saved tournament configuration
+                        </p>
+                        <div style="display: flex; gap: 0.75rem; align-items: flex-end;">
+                            <div style="flex: 1;">
+                                <label for="saved-preset-select" style="display: block; margin-bottom: 0.5rem; font-size: 0.9rem; color: var(--text-dark);">Select Preset</label>
+                                <select id="saved-preset-select" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem; background: var(--white);">
+                                    <option value="">-- Choose a preset --</option>
+                                </select>
+                            </div>
+                            <button id="load-selected-preset-btn" class="btn btn-primary" style="height: 42px; white-space: nowrap;">Load Preset</button>
+                        </div>
+                    </div>
+
+                    <!-- Quick Setup Presets -->
+                    <div style="margin-bottom: 2rem; padding: 1.5rem; background: rgba(59, 130, 246, 0.1); border: 2px solid var(--primary-blue); border-radius: 12px;">
+                        <h3 style="margin-bottom: 0.75rem; font-size: 1.1rem;">Quick Setup Presets</h3>
+                        <p style="color: var(--text-light); margin-bottom: 1rem; font-size: 0.9rem;">
+                            Apply common tournament configurations with one click. You can still adjust settings manually after applying a preset.
+                        </p>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0.75rem;">
+                            <button id="preset-commander-btn" class="btn btn-secondary" style="width: 100%;">Commander Pods</button>
+                            <button id="preset-1v1-btn" class="btn btn-secondary" style="width: 100%;">1v1</button>
+                            <button id="preset-chess-btn" class="btn btn-secondary" style="width: 100%;">Chess</button>
+                            <button id="preset-warhammer-btn" class="btn btn-secondary" style="width: 100%;">Warhammer</button>
+                        </div>
+                    </div>
+
+                    <div class="pod-config-section" style="margin-bottom: 2rem; padding: 1.5rem; background: rgba(255,255,255,0.05); border-radius: 12px;">
+                        <h3 style="margin-bottom: 1rem;">Pod Configuration</h3>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+                            <div class="form-group">
+                                <label for="pod-min-size">Min Pod Size</label>
+                                <input type="number" id="pod-min-size" min="2" max="20" value="3" />
+                            </div>
+                            <div class="form-group">
+                                <label for="pod-max-size">Max Pod Size</label>
+                                <input type="number" id="pod-max-size" min="2" max="20" value="5" />
+                            </div>
+                            <div class="form-group">
+                                <label for="pod-preferred-size">Preferred Size</label>
+                                <input type="number" id="pod-preferred-size" min="2" max="20" value="4" />
+                            </div>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 1.5rem;">
+                            <label for="skill-distribution-mode">Skill Distribution</label>
+                            <select id="skill-distribution-mode" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem;">
+                                <option value="balance">Balance - Spread skill levels across pods</option>
+                                <option value="group">Group - Put same skill levels together</option>
+                                <option value="none">None - Ignore skill categories</option>
+                            </select>
+                            <p style="font-size: 0.85rem; color: var(--text-light); margin-top: 0.5rem;">
+                                Balance: Mixes skill levels for even games. Group: Separates beginners from competitive players.
+                            </p>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 1.5rem;">
+                            <label for="scoring-mode">Scoring Mode</label>
+                            <select id="scoring-mode" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem;">
+                                <option value="games">1v1 game scores (best of 1 / 3 / 5)</option>
+                                <option value="placement" selected>Placement-based - Points awarded by placement (1st, 2nd, etc.)</option>
+                                <option value="manual">Manual Input - Enter custom points for each player</option>
+                                <option value="warhammer">Warhammer - Win/Draw/Loss + Battle Points (0-100)</option>
+                            </select>
+                            <p style="font-size: 0.85rem; color: var(--text-light); margin-top: 0.5rem;">
+                                Placement: Standard scoring. Manual: Custom points. Warhammer: Match result + battle points for tiebreaker.
+                            </p>
+                        </div>
+
+                        <div id="points-per-placement-section">
+                        <h4 style="margin-bottom: 0.5rem;">Points Per Placement</h4>
+                        <p style="color: var(--text-light); margin-bottom: 1rem; font-size: 0.9rem;">
+                            Configure points for each placement
+                        </p>
+                        <div id="points-per-placement-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: 0.75rem;">
+                            <div class="form-group placement-field" data-placement="1">
+                                <label for="points-1st">1st</label>
+                                <input type="number" id="points-1st" min="0" max="100" step="0.01" value="3" />
+                            </div>
+                            <div class="form-group placement-field" data-placement="2">
+                                <label for="points-2nd">2nd</label>
+                                <input type="number" id="points-2nd" min="0" max="100" step="0.01" value="1" />
+                            </div>
+                            <div class="form-group" id="points-draw-field" style="display: none;">
+                                <label for="points-draw">Draw</label>
+                                <input type="number" id="points-draw" min="0" max="100" step="0.01" value="1" />
+                            </div>
+                            <div class="form-group placement-field" data-placement="3">
+                                <label for="points-3rd">3rd</label>
+                                <input type="number" id="points-3rd" min="0" max="100" step="0.01" value="1" />
+                            </div>
+                            <div class="form-group placement-field" data-placement="4">
+                                <label for="points-4th">4th</label>
+                                <input type="number" id="points-4th" min="0" max="100" step="0.01" value="0" />
+                            </div>
+                            <div class="form-group placement-field" data-placement="5" style="display: none;">
+                                <label for="points-5th">5th</label>
+                                <input type="number" id="points-5th" min="0" max="100" step="0.01" value="0" />
+                            </div>
+                            <div class="form-group placement-field" data-placement="6" style="display: none;">
+                                <label for="points-6th">6th</label>
+                                <input type="number" id="points-6th" min="0" max="100" step="0.01" value="0" />
+                            </div>
+                            <div class="form-group placement-field" data-placement="7" style="display: none;">
+                                <label for="points-7th">7th</label>
+                                <input type="number" id="points-7th" min="0" max="100" step="0.01" value="0" />
+                            </div>
+                            <div class="form-group placement-field" data-placement="8" style="display: none;">
+                                <label for="points-8th">8th</label>
+                                <input type="number" id="points-8th" min="0" max="100" step="0.01" value="0" />
+                            </div>
+                            <div class="form-group placement-field" data-placement="9" style="display: none;">
+                                <label for="points-9th">9th</label>
+                                <input type="number" id="points-9th" min="0" max="100" value="0" />
+                            </div>
+                            <div class="form-group placement-field" data-placement="10" style="display: none;">
+                                <label for="points-10th">10th</label>
+                                <input type="number" id="points-10th" min="0" max="100" value="0" />
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+
                     <div class="phases-section">
                         <div class="section-header">
                             <h3>Phases</h3>
@@ -61,10 +188,14 @@
 
                     <div class="actions">
                         <button id="launch-tournament-btn" class="btn btn-primary">Launch Tournament</button>
-                        <button id="add-round-btn" class="btn btn-secondary" style="display: none;">Add Round to Phase</button>
+                        <button id="update-settings-btn" class="btn btn-primary" style="display: none;">Update Settings</button>
                         <button id="finish-phase-early-btn" class="btn btn-secondary" style="display: none;">Finish Phase Early</button>
+                        <button id="delete-last-round-btn" class="btn" style="display: none; background: var(--warning-orange); color: var(--text-dark); border: 2px solid var(--warning-orange);">Delete Last Round</button>
                         <button id="next-phase-btn" class="btn btn-secondary" style="display: none;">Start Next Phase</button>
                         <button id="restart-tournament-btn" class="btn btn-danger" style="display: none;">Restart Tournament</button>
+                    </div>
+                    <div id="setup-locked-message" style="display: none; padding: 1rem; background: rgba(236, 72, 153, 0.1); border-radius: 8px; margin-top: 1rem; border: 2px solid rgba(236, 72, 153, 0.3);">
+                        <p style="margin: 0; color: var(--text-light);">⚠️ Tournament settings cannot be changed after the first round has started.</p>
                     </div>
                 </div>
             </div>
@@ -77,14 +208,11 @@
                     <div class="form-group">
                         <label for="player-name">Add Single Player</label>
                         <div class="add-player-form">
-                            <input type="text" id="player-name" placeholder="Player name..." />
-                            <div class="table-lock-controls">
-                                <label>
-                                    <input type="checkbox" id="lock-table-checkbox" />
-                                    Lock to table
-                                </label>
-                                <input type="number" id="locked-table-number" min="1" placeholder="Table #" disabled />
-                            </div>
+                            <input type="text" id="player-name" placeholder="Player name..." style="flex: 1;" />
+                            <select id="player-skill-category" style="flex: 0 0 150px; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem;">
+                                <option value="">No category</option>
+                                <!-- Options populated dynamically from persistent/temporary categories -->
+                            </select>
                             <button id="add-player-btn" class="btn btn-primary">Add Player</button>
                         </div>
                     </div>
@@ -96,6 +224,85 @@
                         </p>
                         <textarea id="batch-players" rows="4" placeholder="Alice, Bob, Charlie&#10;or&#10;Alice&#10;Bob&#10;Charlie" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem; font-family: inherit;"></textarea>
                         <button id="batch-add-players-btn" class="btn btn-secondary" style="margin-top: 0.5rem;">Add All Players</button>
+                    </div>
+
+                    <div class="manage-players-section" style="margin-bottom: 2rem; padding: 1.5rem; background: var(--surface-colour); border-radius: 12px;">
+                        <h3 style="margin-top: 0;">Manage Players</h3>
+                        <p style="font-size: 0.9rem; color: var(--text-light); margin-bottom: 0.5rem;">
+                            Select players to assign them to groups or skill categories
+                        </p>
+                        <p style="font-size: 0.85rem; color: var(--text-light); margin-bottom: 1rem; font-style: italic;">
+                            💡 Tip: Categories created here are temporary (tournament-only). For persistent categories, use Tournament Settings.
+                        </p>
+                        <div id="bulk-assign-players-list" style="margin-bottom: 1rem; max-height: 300px; overflow-y: auto; border: 2px solid var(--border-colour); border-radius: 8px; padding: 1rem;"></div>
+
+                        <!-- Player Groups and Skill Categories - Side by Side -->
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+                            <!-- Player Groups Controls -->
+                            <div style="padding: 1rem; background: rgba(59, 130, 246, 0.05); border-radius: 8px; border: 2px solid rgba(59, 130, 246, 0.2);">
+                                <h4 style="font-size: 0.9rem; margin: 0 0 0.5rem 0; color: var(--primary-blue);">Player Groups</h4>
+                                <p style="font-size: 0.8rem; color: var(--text-light); margin-bottom: 0.75rem;">
+                                    Keep specific players together in the same pod
+                                </p>
+
+                                <!-- Assign to Group (MOVED TO TOP) -->
+                                <div style="display: flex; gap: 0.4rem; align-items: center; padding-bottom: 0.75rem; margin-bottom: 0.75rem; border-bottom: 2px solid var(--border-colour);">
+                                    <select id="bulk-assign-group-select" style="flex: 1; padding: 0.6rem; border: 2px solid var(--border-colour); border-radius: 6px; font-size: 0.85rem;">
+                                        <option value="">Select group...</option>
+                                    </select>
+                                    <button id="bulk-assign-group-btn" class="btn btn-primary" style="padding: 0.6rem 0.75rem; font-size: 0.85rem;">Assign</button>
+                                </div>
+
+                                <!-- Create Group Form -->
+                                <div style="display: flex; gap: 0.4rem; margin-bottom: 0.75rem; align-items: flex-end;">
+                                    <div style="flex: 1;">
+                                        <label style="display: block; margin-bottom: 0.3rem; font-size: 0.8rem;">Create New Group</label>
+                                        <input type="text" id="new-player-group-name" placeholder="e.g., Friends..." style="width: 100%; padding: 0.6rem; border: 2px solid var(--border-colour); border-radius: 6px; font-size: 0.9rem;" />
+                                    </div>
+                                    <button id="add-player-group-btn" class="btn btn-primary" style="height: 38px; padding: 0 0.75rem; font-size: 0.85rem;">Create</button>
+                                </div>
+
+                                <!-- Existing Groups List -->
+                                <div id="player-groups-list" style="display: flex; flex-direction: column; gap: 0.4rem; max-height: 120px; overflow-y: auto;">
+                                    <!-- Groups will be rendered here -->
+                                </div>
+                            </div>
+
+                            <!-- Skill Categories Controls -->
+                            <div style="padding: 1rem; background: rgba(139, 92, 246, 0.05); border-radius: 8px; border: 2px solid rgba(139, 92, 246, 0.2);">
+                                <h4 style="font-size: 0.9rem; margin: 0 0 0.5rem 0; color: var(--accent-purple);">Skill Categories (Temporary)</h4>
+                                <p style="font-size: 0.8rem; color: var(--text-light); margin-bottom: 0.75rem;">
+                                    For persistent categories, use Tournament Settings
+                                </p>
+
+                                <!-- Assign to Category (MOVED TO TOP) -->
+                                <div style="display: flex; gap: 0.4rem; align-items: center; padding-bottom: 0.75rem; margin-bottom: 0.75rem; border-bottom: 2px solid var(--border-colour);">
+                                    <select id="bulk-assign-category-select" style="flex: 1; padding: 0.6rem; border: 2px solid var(--border-colour); border-radius: 6px; font-size: 0.85rem;">
+                                        <option value="">Select category...</option>
+                                    </select>
+                                    <button id="bulk-assign-btn" class="btn btn-primary" style="padding: 0.6rem 0.75rem; font-size: 0.85rem;">Assign</button>
+                                    <button id="bulk-clear-btn" class="btn btn-secondary" style="padding: 0.6rem 0.75rem; font-size: 0.85rem;">Clear</button>
+                                </div>
+
+                                <!-- Create Category Form -->
+                                <div style="display: flex; gap: 0.4rem; margin-bottom: 0.75rem; align-items: flex-end;">
+                                    <div style="flex: 1;">
+                                        <label style="display: block; margin-bottom: 0.3rem; font-size: 0.8rem;">Create New Category</label>
+                                        <input type="text" id="new-skill-category-name" placeholder="e.g., Casual..." style="width: 100%; padding: 0.6rem; border: 2px solid var(--border-colour); border-radius: 6px; font-size: 0.9rem;" />
+                                    </div>
+                                    <div style="flex: 0 0 80px;">
+                                        <label style="display: block; margin-bottom: 0.3rem; font-size: 0.8rem;">Colour</label>
+                                        <input type="color" id="new-skill-category-color" value="#8b5cf6" style="width: 100%; height: 38px; padding: 0.2rem; border: 2px solid var(--border-colour); border-radius: 6px; cursor: pointer;" />
+                                    </div>
+                                    <button id="add-skill-category-btn" class="btn btn-primary" style="height: 38px; padding: 0 0.75rem; font-size: 0.85rem;">Create</button>
+                                </div>
+
+                                <!-- Existing Categories List -->
+                                <div id="skill-categories-inline-list" style="display: flex; flex-direction: column; gap: 0.4rem; max-height: 120px; overflow-y: auto;">
+                                    <!-- Categories will be rendered here -->
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="players-section">
@@ -113,25 +320,224 @@
                 </div>
             </div>
 
-            <!-- Round Control Tab -->
+            <!-- Tournament Settings Tab -->
             <div id="round-control-tab-content" class="tab-pane">
                 <div class="container">
-                    <h2>Round Control</h2>
+                    <h2>Tournament Settings</h2>
 
-                    <!-- Tournament Notes Section -->
-                    <div class="form-group" style="margin-bottom: 2rem;">
-                        <label for="tournament-notes">Tournament Notes</label>
-                        <p style="font-size: 0.9rem; color: #6c757d; margin-bottom: 0.5rem;">
-                            Use this space to track important information during the tournament
-                        </p>
-                        <textarea id="tournament-notes" rows="4" placeholder="Add notes here...&#10;&#10;Example:&#10;- Player X needs to leave early&#10;- Table 5 has a wobbly leg&#10;- Next round starts at 2:30 PM" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem; font-family: inherit;"></textarea>
+                    <!-- Tournament Notes Section (FIRST) -->
+                    <div class="collapsible-section" style="margin-bottom: 1.5rem; border: 2px solid var(--forest-green); border-radius: 12px; overflow: hidden;">
+                        <div class="collapsible-header" onclick="this.parentElement.classList.toggle('collapsed')" style="padding: 1.25rem; background: linear-gradient(135deg, rgba(61, 220, 132, 0.15), rgba(42, 143, 90, 0.15)); cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+                            <h3 style="margin: 0; color: var(--forest-green);">📝 Tournament Notes</h3>
+                            <span class="collapse-icon" style="font-size: 1.5rem; transition: transform 0.3s;">▼</span>
+                        </div>
+                        <div class="collapsible-content" style="padding: 1.5rem; background: var(--white);">
+                            <p style="font-size: 0.9rem; color: var(--text-light); margin-bottom: 0.75rem;">
+                                Use this space to track important information during the tournament
+                            </p>
+                            <textarea id="tournament-notes" rows="4" placeholder="Add notes here...&#10;&#10;Example:&#10;- Player X needs to leave early&#10;- Table 5 has a wobbly leg&#10;- Next round starts at 2:30 PM" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem; font-family: inherit;"></textarea>
+                        </div>
                     </div>
 
-                    <!-- Tournament Status -->
-                    <div style="padding: 1.5rem; background: var(--surface-colour); border-radius: 12px; margin-bottom: 2rem;">
-                        <h3 style="margin-top: 0;">Tournament Status</h3>
-                        <div id="tournament-status-info" style="color: var(--text-light);">
-                            <p>Use this area to manage your tournament. Select rounds from the navigation above to view pairings and enter results.</p>
+                    <!-- UI Preferences Section -->
+                    <div class="collapsible-section" style="margin-bottom: 1.5rem; border: 2px solid var(--primary-blue); border-radius: 12px; overflow: hidden;">
+                        <div class="collapsible-header" onclick="this.parentElement.classList.toggle('collapsed')" style="padding: 1.25rem; background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(139, 92, 246, 0.1)); cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+                            <h3 style="margin: 0; color: var(--primary-blue);">⚙️ Interface Preferences</h3>
+                            <span class="collapse-icon" style="font-size: 1.5rem; transition: transform 0.3s;">▼</span>
+                        </div>
+                        <div class="collapsible-content" style="padding: 1.5rem; background: var(--white);">
+                        <p style="font-size: 0.9rem; color: var(--text-light); margin-bottom: 1.5rem;">
+                            Customize your tournament controller experience
+                        </p>
+
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem;">
+                            <!-- Dark Mode Toggle -->
+                            <div style="padding: 1rem; background: var(--white); border-radius: 8px; border: 2px solid var(--border-colour); display: flex; align-items: center; justify-content: space-between;">
+                                <div>
+                                    <div style="font-weight: 600; margin-bottom: 0.25rem; color: var(--text-dark);">
+                                        <span id="dark-mode-icon" style="font-size: 1.5rem; margin-right: 0.5rem;">🌙</span>
+                                        Dark Mode
+                                    </div>
+                                    <div style="font-size: 0.85rem; color: var(--text-light);">
+                                        Toggle between light and dark themes
+                                    </div>
+                                </div>
+                                <button id="dark-mode-toggle" class="btn btn-secondary" style="white-space: nowrap;">Toggle</button>
+                            </div>
+
+                            <!-- Timer Sound Toggle -->
+                            <div style="padding: 1rem; background: var(--white); border-radius: 8px; border: 2px solid var(--border-colour); display: flex; align-items: center; justify-content: space-between;">
+                                <div>
+                                    <div style="font-weight: 600; margin-bottom: 0.25rem; color: var(--text-dark);">
+                                        <span id="sound-icon" style="font-size: 1.5rem; margin-right: 0.5rem;">🔔</span>
+                                        Timer Sound
+                                    </div>
+                                    <div style="font-size: 0.85rem; color: var(--text-light);">
+                                        Play sound when timer expires
+                                    </div>
+                                </div>
+                                <button id="sound-toggle" class="btn btn-secondary" style="white-space: nowrap;">Toggle</button>
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+
+                    <!-- Tournament Presets Section -->
+                    <div class="collapsible-section" style="margin-bottom: 1.5rem; border: 2px solid var(--accent-purple); border-radius: 12px; overflow: hidden;">
+                        <div class="collapsible-header" onclick="this.parentElement.classList.toggle('collapsed')" style="padding: 1.25rem; background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(236, 72, 153, 0.1)); cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+                            <h3 style="margin: 0; color: var(--accent-purple);">💾 Tournament Presets</h3>
+                            <span class="collapse-icon" style="font-size: 1.5rem; transition: transform 0.3s;">▼</span>
+                        </div>
+                        <div class="collapsible-content" style="padding: 1.5rem; background: var(--white);">
+                            <p style="font-size: 0.9rem; color: var(--text-light); margin-bottom: 1.5rem;">
+                                Save your tournament setup configurations to quickly create future tournaments with the same settings
+                            </p>
+
+                        <!-- Browser Storage Warning -->
+                        <div style="padding: 1rem; background: rgba(255, 193, 7, 0.15); border-radius: 8px; border-left: 4px solid #ffc107; margin-bottom: 1.5rem;">
+                            <div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
+                                <span style="font-size: 1.25rem;">⚠️</span>
+                                <strong style="color: #f59e0b;">Browser Storage Only</strong>
+                            </div>
+                            <p style="font-size: 0.85rem; color: var(--text-light); margin: 0;">
+                                Presets are saved to your browser's local storage. They will not transfer between browsers or devices.
+                                Use the export/import feature to share presets or backup to another device.
+                            </p>
+                        </div>
+
+                        <!-- Create Preset from Current Setup -->
+                        <div style="padding: 1rem; background: var(--white); border-radius: 8px; border: 2px solid var(--border-colour); margin-bottom: 1.5rem;">
+                            <h4 style="margin-top: 0; font-size: 1rem; color: var(--text-dark);">Create New Preset</h4>
+                            <p style="font-size: 0.85rem; color: var(--text-light); margin-bottom: 1rem;">
+                                Save the current setup page configuration as a reusable preset
+                            </p>
+                            <div style="display: flex; gap: 0.5rem; align-items: flex-end;">
+                                <div style="flex: 1;">
+                                    <label style="display: block; margin-bottom: 0.5rem; font-size: 0.9rem;">Preset Name</label>
+                                    <input type="text" id="new-preset-name" placeholder="e.g., Standard 4-Player Pods, Swiss Tournament..." style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem;" />
+                                </div>
+                                <button id="save-preset-btn" class="btn btn-primary" style="height: 42px;">Save Preset</button>
+                            </div>
+                        </div>
+
+                        <!-- Saved Presets List -->
+                        <div style="margin-bottom: 1.5rem;">
+                            <h4 style="margin-bottom: 1rem; font-size: 1rem; color: var(--text-dark);">Saved Presets</h4>
+                            <div id="saved-presets-list" style="display: flex; flex-direction: column; gap: 0.75rem;">
+                                <p style="text-align: center; color: var(--text-light); padding: 2rem; font-style: italic;">
+                                    No presets saved yet. Create your first preset above!
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Import/Export Controls -->
+                        <div style="border-top: 2px solid var(--border-colour); padding-top: 1.5rem;">
+                            <h4 style="margin-bottom: 1rem; font-size: 1rem; color: var(--text-dark);">Import / Export</h4>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                <button id="export-all-presets-btn" class="btn btn-secondary">
+                                    📦 Export All Presets
+                                </button>
+                                <label for="import-presets-file" class="btn btn-secondary" style="margin: 0; cursor: pointer;">
+                                    📥 Import Presets
+                                    <input type="file" id="import-presets-file" accept=".json" style="display: none;" />
+                                </label>
+                                <label for="import-single-preset-file" class="btn btn-secondary" style="margin: 0; cursor: pointer;">
+                                    📄 Import Single Preset
+                                    <input type="file" id="import-single-preset-file" accept=".json" style="display: none;" />
+                                </label>
+                            </div>
+                        </div>
+                        </div>
+                    </div>
+
+                    <!-- Persistent Skill Categories Manager -->
+                    <div class="collapsible-section" style="margin-bottom: 1.5rem; border: 2px solid var(--accent-purple); border-radius: 12px; overflow: hidden;">
+                        <div class="collapsible-header" onclick="this.parentElement.classList.toggle('collapsed')" style="padding: 1.25rem; background: rgba(139, 92, 246, 0.1); cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+                            <h3 style="margin: 0; color: var(--accent-purple);">🏷️ Manage Persistent Skill Categories</h3>
+                            <span class="collapse-icon" style="font-size: 1.5rem; transition: transform 0.3s;">▼</span>
+                        </div>
+                        <div class="collapsible-content" style="padding: 1.5rem; background: var(--white);">
+                            <p style="font-size: 0.9rem; color: var(--text-light); margin-bottom: 1.5rem;">
+                                Categories created here are saved to your browser and will be available for all future tournaments.
+                            </p>
+
+                        <!-- Create Category Form -->
+                        <div style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; align-items: flex-end;">
+                            <div style="flex: 1;">
+                                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.9rem;">Category Name</label>
+                                <input type="text" id="persistent-category-name" placeholder="e.g., Beginner, Casual, Competitive..." style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem;" />
+                            </div>
+                            <div style="flex: 0 0 120px;">
+                                <label style="display: block; margin-bottom: 0.5rem; font-size: 0.9rem;">Colour</label>
+                                <input type="color" id="persistent-category-color" value="#8b5cf6" style="width: 100%; height: 42px; padding: 0.25rem; border: 2px solid var(--border-colour); border-radius: 8px; cursor: pointer;" />
+                            </div>
+                            <button id="add-persistent-category-btn" class="btn btn-primary" style="height: 42px;">Add Category</button>
+                        </div>
+
+                        <!-- Persistent Categories List -->
+                        <div id="persistent-categories-list" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                            <!-- Categories will be rendered here -->
+                        </div>
+
+                        <!-- Default Category for Untagged Players -->
+                        <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(139, 92, 246, 0.1); border-radius: 8px; border-left: 4px solid var(--accent-purple);">
+                            <h4 style="margin: 0 0 0.5rem 0; font-size: 0.95rem; color: var(--accent-purple);">Default Category for Untagged Players</h4>
+                            <p style="font-size: 0.85rem; color: var(--text-light); margin-bottom: 0.75rem;">
+                                Automatically assign untagged players to a skill category when generating pods/pairings
+                            </p>
+                            <select id="default-skill-category-select" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem;">
+                                <option value="">None (leave untagged)</option>
+                            </select>
+                        </div>
+                        </div>
+                    </div>
+
+                    <!-- Tournament Settings Info Section -->
+                    <div class="collapsible-section collapsed" style="margin-bottom: 1.5rem; border: 2px solid var(--primary-blue); border-radius: 12px; overflow: hidden;">
+                        <div class="collapsible-header" onclick="this.parentElement.classList.toggle('collapsed')" style="padding: 1.25rem; background: rgba(59, 130, 246, 0.1); cursor: pointer; display: flex; justify-content: space-between; align-items: center;">
+                            <h3 style="margin: 0; color: var(--primary-blue);">ℹ️ How It Works & Tips</h3>
+                            <span class="collapse-icon" style="font-size: 1.5rem; transition: transform 0.3s;">▼</span>
+                        </div>
+                        <div class="collapsible-content" style="padding: 1.5rem; background: var(--white);">
+                            <!-- How It Works Section -->
+                            <div style="margin-bottom: 1.5rem;">
+                                <h4 style="margin-top: 0; color: var(--accent-purple);">How Skill Categories Work</h4>
+                            <div style="color: var(--text-light); line-height: 1.6;">
+                                <p style="margin-bottom: 1rem;"><strong>Persistent Categories (Created Here):</strong></p>
+                                <ul style="margin-left: 1.5rem; margin-bottom: 1rem;">
+                                    <li>Saved to your browser and available for all future tournaments</li>
+                                    <li>Create once, use everywhere (e.g., "Beginner", "Intermediate", "Competitive")</li>
+                                    <li>Ideal for regular playgroups with consistent skill levels</li>
+                                </ul>
+                                <p style="margin-bottom: 1rem;"><strong>Temporary Categories (Created in Players Tab):</strong></p>
+                                <ul style="margin-left: 1.5rem; margin-bottom: 1rem;">
+                                    <li>Only exist for the current tournament</li>
+                                    <li>Perfect for one-off events or special groupings</li>
+                                    <li>Get cleared when you restart a tournament</li>
+                                </ul>
+                                <p style="margin-bottom: 0;"><strong>Distribution Modes (Set in Setup):</strong></p>
+                                <ul style="margin-left: 1.5rem; margin-bottom: 0;">
+                                    <li><strong>Balance:</strong> Spreads different skill levels evenly across pods - great for mixed games</li>
+                                    <li><strong>Group:</strong> Keeps same skill levels together - lets beginners learn while the competitive players battle it out</li>
+                                    <li><strong>None:</strong> Ignores skill categories completely</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <!-- Tips and Tricks -->
+                        <div style="padding: 1.5rem; background: rgba(59, 130, 246, 0.1); border-radius: 12px; margin-bottom: 0; border-left: 4px solid var(--primary-blue);">
+                            <h4 style="margin-top: 0; color: var(--primary-blue);">Tips & Tricks</h4>
+                            <div style="color: var(--text-light); line-height: 1.6;">
+                                <ul style="margin-left: 1.5rem; margin-bottom: 0;">
+                                    <li><strong>Colour coding:</strong> Use different colours for each skill level to quickly identify players in pods</li>
+                                    <li><strong>Naming:</strong> Keep category names short and clear (e.g., "Casual", "Comp", "Newbie")</li>
+                                    <li><strong>Player groups vs categories:</strong> Groups keep specific mates together, categories balance skill levels</li>
+                                    <li><strong>Bulk assignment:</strong> Select multiple players at once in the Players tab to speed up category assignment</li>
+                                    <li><strong>Mid-tournament changes:</strong> You can reassign player categories between rounds if you need to</li>
+                                    <li><strong>Start simple:</strong> For your first tournament, try just two categories: "Casual" and "Competitive"</li>
+                                </ul>
+                            </div>
+                        </div>
                         </div>
                     </div>
                 </div>
@@ -191,7 +597,12 @@
             <!-- Round Detail Tab (Template - will be cloned) -->
             <div id="round-detail-template" class="tab-pane" style="display: none;">
                 <div class="container">
-                    <h2>Phase <span class="round-number-display"></span></h2>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <h2 style="margin: 0;">Phase <span class="round-number-display"></span></h2>
+                        <button class="delete-round-btn btn btn-danger" style="display: none; background: var(--warning-orange); border-color: var(--warning-orange); color: var(--text-dark); font-size: 0.9rem;">
+                            🗑️ Delete This Round
+                        </button>
+                    </div>
 
                     <!-- Round Sub-Navigation -->
                     <nav class="round-sub-nav" style="margin-bottom: 2rem; display: flex; gap: 1rem; border-bottom: 2px solid var(--border-colour); padding-bottom: 1rem;">
@@ -225,6 +636,7 @@
                             <div class="round-pairing-warnings warnings"></div>
                             <div class="round-pairings-preview-list pairings-list"></div>
                             <div class="actions">
+                                <button class="add-empty-pod-btn btn btn-secondary" style="background: var(--dark-forest-green); border-color: var(--dark-forest-green);">+ Add Empty Pod</button>
                                 <button class="regenerate-round-pairings-btn btn btn-secondary">Regenerate Unlocked Pairings</button>
                                 <button class="confirm-round-pairings-btn btn btn-primary">Confirm & Start Round</button>
                             </div>
@@ -241,6 +653,11 @@
 
                     <!-- Standings Sub-tab -->
                     <div class="round-subtab-content round-standings-view">
+                        <div class="actions" style="margin-bottom: 1rem;">
+                            <button class="round-edit-past-results-btn btn btn-secondary" style="display: none;">Edit Past Results</button>
+                            <button class="round-export-csv-btn btn btn-secondary" style="display: none;">Export as CSV</button>
+                            <button class="round-add-round-btn btn btn-primary" style="display: none;">➕ Add Another Round</button>
+                        </div>
                         <div class="round-standings-container"></div>
                     </div>
 
@@ -294,6 +711,18 @@
                 <input type="text" id="edit-player-name" placeholder="Player name..." />
             </div>
             <div class="form-group">
+                <label for="edit-player-skill-category">Skill Category</label>
+                <select id="edit-player-skill-category" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem;">
+                    <option value="">No category</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="edit-player-group">Player Group</label>
+                <select id="edit-player-group" style="width: 100%; padding: 0.75rem; border: 2px solid var(--border-colour); border-radius: 8px; font-size: 1rem;">
+                    <option value="">No group</option>
+                </select>
+            </div>
+            <div class="form-group">
                 <label>Table Lock</label>
                 <div class="table-lock-controls">
                     <label>
@@ -319,6 +748,40 @@
             </div>
         </div>
 
+        <!-- Delete Round Modal -->
+        <div id="delete-round-modal" class="modal" style="display: none;">
+            <h3 style="color: var(--warning-orange);">⚠️ Delete Round?</h3>
+            <p id="delete-round-message" style="margin-bottom: 1rem;"></p>
+            <p style="margin-bottom: 1.5rem; padding: 1rem; background: rgba(255, 100, 0, 0.1); border-left: 3px solid var(--warning-orange); border-radius: 4px;">
+                <strong>Warning:</strong> This will delete <span id="delete-round-target"></span> and all subsequent rounds. This action cannot be undone.
+            </p>
+            <div class="form-group" style="margin-bottom: 1.5rem;">
+                <label for="delete-round-confirm-input">Type <strong>delete</strong> to confirm:</label>
+                <input
+                    type="text"
+                    id="delete-round-confirm-input"
+                    placeholder="Type 'delete' here"
+                    style="width: 100%; padding: 0.75rem; border: 1px solid var(--border-colour); border-radius: 6px; background: var(--background-colour); color: var(--text-colour); font-size: 1rem;"
+                />
+            </div>
+            <div class="modal-actions">
+                <button id="confirm-delete-round-btn" class="btn btn-danger" disabled style="background: var(--warning-orange); border-color: var(--warning-orange);">Delete Round</button>
+                <button id="cancel-delete-round-btn" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+
+        <!-- After Delete Round Modal -->
+        <div id="after-delete-round-modal" class="modal" style="display: none;">
+            <h3>Round(s) Deleted</h3>
+            <p id="after-delete-message" style="margin-bottom: 1.5rem;"></p>
+            <p style="margin-bottom: 1.5rem; color: var(--text-light);">What would you like to do next?</p>
+            <div class="modal-actions" style="flex-direction: column; gap: 1rem; align-items: stretch;">
+                <button id="after-delete-next-phase-btn" class="btn btn-primary">Move to Next Phase</button>
+                <button id="after-delete-end-comp-btn" class="btn btn-danger">End Competition Early</button>
+                <button id="after-delete-cancel-btn" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+
         <!-- Recovery Modal -->
         <div id="recovery-modal" class="modal" style="display: none;">
             <h3>Continue Previous Tournament?</h3>
@@ -331,9 +794,10 @@
 
         <!-- Next Phase Modal -->
         <div id="next-phase-modal" class="modal" style="display: none;">
-            <h3>Start Next Phase</h3>
+            <h3>Phase Complete</h3>
+            <p style="margin-bottom: 1.5rem; color: var(--text-light);">Current phase is complete. You can add another round to this phase, or start the next phase.</p>
             <div class="form-group">
-                <label>Select Players</label>
+                <label>Select Players for Next Phase</label>
                 <div class="radio-group">
                     <label>
                         <input type="radio" name="next-phase-players" value="all" checked />
@@ -362,9 +826,14 @@
                 </div>
                 <div id="manual-player-selection" style="display: none;"></div>
             </div>
-            <div class="modal-actions">
-                <button id="confirm-next-phase-btn" class="btn btn-primary">Start Phase</button>
-                <button id="cancel-next-phase-btn" class="btn btn-secondary">Cancel</button>
+            <div class="modal-actions" style="display: flex; flex-direction: column; gap: 1rem; align-items: stretch;">
+                <div style="display: flex; gap: 1rem; justify-content: flex-end;">
+                    <button id="confirm-next-phase-btn" class="btn btn-primary">Start Next Phase</button>
+                    <button id="cancel-next-phase-btn" class="btn btn-secondary">Cancel</button>
+                </div>
+                <div style="border-top: 2px solid var(--border-colour); padding-top: 1rem; text-align: center;">
+                    <button id="add-round-instead-btn" class="btn btn-secondary" style="width: 70%; font-size: 0.9rem; padding: 0.6rem 1rem;">+ Add Another Round to Current Phase</button>
+                </div>
             </div>
         </div>
 
@@ -386,13 +855,92 @@
                 <button id="update-standings-only-btn" class="btn btn-secondary">Update Standings Only</button>
             </div>
         </div>
+
+        <!-- Player Group Modal -->
+        <div id="player-group-modal" class="modal" style="display: none; max-width: 600px;">
+            <h3 id="player-group-modal-title">Create Player Group</h3>
+            <div class="form-group">
+                <label for="player-group-name">Group Name</label>
+                <input type="text" id="player-group-name" placeholder="e.g., Friends, Rivals" />
+            </div>
+            <div class="form-group">
+                <label>Select Players</label>
+                <p style="font-size: 0.9rem; color: #6c757d; margin-bottom: 0.5rem;">
+                    Choose players who should always be in the same pod
+                </p>
+                <div id="player-group-selection" style="max-height: 300px; overflow-y: auto; border: 2px solid var(--border-colour); border-radius: 8px; padding: 1rem;"></div>
+            </div>
+            <div class="modal-actions">
+                <button id="save-player-group-btn" class="btn btn-primary">Save Group</button>
+                <button id="cancel-player-group-btn" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+
+        <!-- Skill Category Modal -->
+        <div id="skill-category-modal" class="modal" style="display: none; max-width: 500px;">
+            <h3 id="skill-category-modal-title">Create Skill Category</h3>
+            <div class="form-group">
+                <label for="skill-category-name">Category Name</label>
+                <input type="text" id="skill-category-name" placeholder="e.g., Beginner, Competitive, Casual" />
+            </div>
+            <div class="form-group">
+                <label for="skill-category-color">Badge Color</label>
+                <input type="color" id="skill-category-color" value="#6b7280" style="width: 100%; height: 50px; border: 2px solid var(--border-colour); border-radius: 8px; cursor: pointer;" />
+            </div>
+            <div class="modal-actions">
+                <button id="save-skill-category-btn" class="btn btn-primary">Save Category</button>
+                <button id="cancel-skill-category-btn" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+
+        <!-- Placement Warning Modal -->
+        <div id="placement-warning-modal" class="modal" style="display: none; max-width: 600px;">
+            <h3>⚠️ Placement Order Issue</h3>
+            <div id="placement-warning-content" style="margin: 1.5rem 0; line-height: 1.6;">
+                <!-- Content will be filled dynamically -->
+            </div>
+            <div style="margin: 1.5rem 0; padding: 1rem; background: rgba(59, 130, 246, 0.1); border-left: 4px solid var(--primary-blue); border-radius: 6px;">
+                <p style="margin: 0; font-weight: 600; margin-bottom: 0.5rem;">How Placements Should Work with Ties:</p>
+                <p style="margin: 0; margin-bottom: 0.5rem;">When players tie, the next placement skips numbers.</p>
+                <p style="margin: 0; color: var(--text-light);">
+                    <strong>Example:</strong> If two players tie for 2nd, the next player should be 4th (skipping 3rd).
+                    <br>Correct: 1st, 2nd, 2nd, 4th, 5th
+                    <br>Incorrect: 1st, 2nd, 2nd, 3rd, 4th
+                </p>
+            </div>
+            <div style="margin: 1.5rem 0;">
+                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                    <input type="checkbox" id="suppress-placement-warning" style="width: auto; margin: 0;">
+                    <span>Don't show this warning again this session</span>
+                </label>
+            </div>
+            <div class="modal-actions">
+                <button id="placement-warning-continue-btn" class="btn btn-primary">Continue Anyway</button>
+                <button id="placement-warning-cancel-btn" class="btn btn-secondary">Go Back and Fix</button>
+            </div>
+        </div>
     </div>
 
+    <!-- Toast Notification Container -->
+    <div id="toast-container"></div>
+
     <!-- Scripts -->
+    <script src="results.js"></script>
     <script src="models.js"></script>
+    <script src="tournament-rules.js"></script>
     <script src="storage.js"></script>
-    <script src="pairings.js"></script>
+    <script src="pod-pairings.js"></script>
     <script src="ui.js"></script>
+    <script src="undo.js"></script>
     <script src="app.js"></script>
+    <script src="controllers/setup.js"></script>
+    <script src="controllers/rounds.js"></script>
+    <script src="controllers/players.js"></script>
+    <script src="controllers/pairings.js"></script>
+    <script src="controllers/timer.js"></script>
+    <script src="controllers/results.js"></script>
+    <script src="controllers/preferences.js"></script>
+    <script src="controllers/presets.js"></script>
+    <script src="bootstrap.js"></script>
 </body>
 </html>

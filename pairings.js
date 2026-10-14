@@ -22,7 +22,23 @@ class PairingEngine {
         }
     }
 
-    // Swiss Pairing Algorithm
+    /**
+     * Generates Swiss-style pairings for 1v1 matches.
+     *
+     * Round 1: Random pairings
+     * Round 2+: Pairs players with similar records, avoiding rematches when possible
+     *
+     * Respects table locks for players with locked table assignments.
+     * Handles odd player counts by giving the lowest-ranked player without a previous bye a bye.
+     *
+     * @param {Round} round - The round to generate pairings for
+     * @param {Pairing[]} lockedPairings - Pairings that are manually locked and should not be regenerated
+     * @returns {Pairing[]} Array of pairings sorted by table number
+     *
+     * @example
+     * const engine = new PairingEngine(phase);
+     * const pairings = engine.generateSwissPairings(round, []);
+     */
     generateSwissPairings(round, lockedPairings = []) {
         const activePlayers = this.phase.getActivePlayers();
 
